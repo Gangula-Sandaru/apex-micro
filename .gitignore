@@ -1,0 +1,13 @@
+# Maven build artifacts
+target/
+.mvn/
+*.jar
+*.class
+
+# IDE files
+.idea/
+*.iml
+.vscode/
+
+# Logs
+*.log
