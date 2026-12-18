@@ -1,7 +1,9 @@
+name: apex-micro
+
 services:
   postgres:
     image: postgres:16-alpine
-    container_name: apexbank-postgres
+    container_name: apex-micro-postgres
     ports:
       - "5433:5432"
     environment:
@@ -9,7 +11,7 @@ services:
       POSTGRES_USER: ${LOCAL_DB_USER:-apexbank}
       POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:-apexbank_local_dev}
     volumes:
-      - apexbank_pg_data:/var/lib/postgresql/data
+      - apex_micro_pg_data:/var/lib/postgresql/data
     healthcheck:
       test: ["CMD-SHELL", "pg_isready -U ${LOCAL_DB_USER:-apexbank} -d apexbank_db"]
       interval: 10s
@@ -21,7 +23,7 @@ services:
     build:
       context: .
       dockerfile: auth-service/Dockerfile
-    container_name: apexbank-auth
+    container_name: apex-micro-auth
     ports:
       - "8082:8082"
     environment:
@@ -34,4 +36,4 @@ services:
     restart: unless-stopped
 
 volumes:
-  apexbank_pg_data:
+  apex_micro_pg_data:
