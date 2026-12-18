@@ -23,6 +23,8 @@ spring:
       hibernate:
         default_schema: auth_schema
         dialect: org.hibernate.dialect.PostgreSQLDialect
+        hbm2ddl:
+          create_namespaces: true
 
 management:
   endpoint:
