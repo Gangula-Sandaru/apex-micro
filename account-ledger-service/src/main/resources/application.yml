@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: account-ledger-service
+  sql:
+    init:
+      mode: always
   threads:
     virtual:
       enabled: true
