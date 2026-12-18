@@ -1,0 +1,39 @@
+name: apex-micro
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: apex-micro-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: apexbank_db
+      POSTGRES_USER: ${LOCAL_DB_USER:-apexbank}
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:-apexbank_local_dev}
+    volumes:
+      - apex_micro_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_DB_USER:-apexbank} -d apexbank_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  auth-service:
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    container_name: apex-micro-auth
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/apexbank_db
+      SPRING_DATASOURCE_USERNAME: ${LOCAL_DB_USER:-apexbank}
+      SPRING_DATASOURCE_PASSWORD: ${LOCAL_DB_PASSWORD:-apexbank_local_dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  apex_micro_pg_data:
