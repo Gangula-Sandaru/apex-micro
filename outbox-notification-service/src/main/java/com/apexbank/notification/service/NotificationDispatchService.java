@@ -16,6 +16,7 @@ import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
 
 import java.net.URI;
+import java.util.List;
 import java.util.Map;
 import java.util.UUID;
 import java.util.regex.Pattern;
@@ -72,6 +73,17 @@ public class NotificationDispatchService {
         NotificationLog notification = notificationLogRepository.findById(notificationId)
                 .orElseThrow(() -> new NotificationNotFoundException(notificationId));
         return NotificationResponse.from(notification);
+    }
+
+    @Transactional(readOnly = true)
+    public List<NotificationResponse> getNotificationsByRecipient(String recipientId) {
+        if (recipientId == null || recipientId.isBlank()) {
+            throw new IllegalArgumentException("Recipient ID must not be blank");
+        }
+        return notificationLogRepository.findByRecipientIdOrderByDispatchedAtDesc(recipientId.trim())
+                .stream()
+                .map(NotificationResponse::from)
+                .toList();
     }
 
     private void validateDestination(NotificationChannel channel, String destination) {
