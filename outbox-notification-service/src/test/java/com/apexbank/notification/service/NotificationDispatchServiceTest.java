@@ -17,6 +17,7 @@ import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
 
 import java.time.Instant;
+import java.util.List;
 import java.util.Map;
 import java.util.Optional;
 import java.util.UUID;
@@ -211,5 +212,68 @@ class NotificationDispatchServiceTest {
         assertThatThrownBy(() -> notificationDispatchService.getNotification(notificationId))
                 .isInstanceOf(NotificationNotFoundException.class)
                 .hasMessageContaining(notificationId.toString());
+    }
+
+    @Test
+    void getNotificationsByRecipient_returnsOrderedHistory() {
+        UUID firstId = UUID.randomUUID();
+        UUID secondId = UUID.randomUUID();
+        NotificationLog newer = NotificationLog.builder()
+                .id(secondId)
+                .referenceId("LOAN-2002")
+                .recipientId("CUST-001")
+                .channel(NotificationChannel.SMS)
+                .eventType(NotificationEventType.LOAN_DECISION)
+                .destination("+94771234567")
+                .subject("Loan Approved")
+                .message("Loan approved.")
+                .status(NotificationStatus.SENT)
+                .deliveryDetails("Immediate SMS notification dispatched")
+                .dispatchedAt(Instant.parse("2026-12-18T10:15:00Z"))
+                .build();
+        NotificationLog older = NotificationLog.builder()
+                .id(firstId)
+                .referenceId("PAY-1001")
+                .recipientId("CUST-001")
+                .channel(NotificationChannel.EMAIL)
+                .eventType(NotificationEventType.PAYMENT_RECEIPT)
+                .destination("customer@apexbank.com")
+                .subject("Payment Receipt")
+                .message("Payment completed.")
+                .status(NotificationStatus.SENT)
+                .deliveryDetails("Immediate email notification dispatched")
+                .dispatchedAt(Instant.parse("2026-12-18T09:00:00Z"))
+                .build();
+
+        when(notificationLogRepository.findByRecipientIdOrderByDispatchedAtDesc("CUST-001"))
+                .thenReturn(List.of(newer, older));
+
+        List<NotificationResponse> history = notificationDispatchService.getNotificationsByRecipient(" CUST-001 ");
+
+        assertThat(history).hasSize(2);
+        assertThat(history.get(0).notificationId()).isEqualTo(secondId);
+        assertThat(history.get(0).channel()).isEqualTo(NotificationChannel.SMS);
+        assertThat(history.get(0).status()).isEqualTo(NotificationStatus.SENT);
+        assertThat(history.get(1).notificationId()).isEqualTo(firstId);
+        assertThat(history.get(1).eventType()).isEqualTo(NotificationEventType.PAYMENT_RECEIPT);
+    }
+
+    @Test
+    void getNotificationsByRecipient_noHistory_returnsEmptyList() {
+        when(notificationLogRepository.findByRecipientIdOrderByDispatchedAtDesc("CUST-999"))
+                .thenReturn(List.of());
+
+        List<NotificationResponse> history = notificationDispatchService.getNotificationsByRecipient("CUST-999");
+
+        assertThat(history).isEmpty();
+    }
+
+    @Test
+    void getNotificationsByRecipient_blankRecipientId_throwsIllegalArgumentException() {
+        assertThatThrownBy(() -> notificationDispatchService.getNotificationsByRecipient("   "))
+                .isInstanceOf(IllegalArgumentException.class)
+                .hasMessageContaining("Recipient ID");
+
+        verify(notificationLogRepository, never()).findByRecipientIdOrderByDispatchedAtDesc(any());
     }
 }
