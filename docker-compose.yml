@@ -1,54 +1,3 @@
-# /*
-# services:
-#   outbox-notification-service:
-#     build:
-#       context: .
-#       dockerfile: Dockerfile
-#     container_name: outbox-notification-service
-#     restart: unless-stopped
-
-#     ports:
-#       - "8081:8081"
-
-#     environment:
-#       SPRING_DATASOURCE_URL: jdbc:postgresql://apex-micro-db:5432/apex_micro_db
-#       SPRING_DATASOURCE_USERNAME: apex_micro_user
-#       SPRING_DATASOURCE_PASSWORD: apex_micro_pass
-
-#     depends_on:
-#       apex-micro-db:
-#         condition: service_healthy
-
-#   apex-micro-db:
-#     image: postgres:16-alpine
-#     container_name: apex-micro-db
-#     restart: unless-stopped
-
-#     environment:
-#       POSTGRES_DB: apex_micro_db
-#       POSTGRES_USER: apex_micro_user
-#       POSTGRES_PASSWORD: apex_micro_pass
-
-#     ports:
-#       - "5434:5432"
-
-#     volumes:
-#       - apex_micro_pg_data:/var/lib/postgresql/data
-
-#     healthcheck:
-#       test: ["CMD-SHELL", "pg_isready -U apex_micro_user -d apex_micro_db"]
-#       interval: 10s
-#       timeout: 5s
-#       retries: 5
-
-# volumes:
-#   apex_micro_pg_data:
-
-# */
-
-
-
-
 name: apex-micro
 
 services:
@@ -70,7 +19,24 @@ services:
       retries: 5
     restart: unless-stopped
 
-  outbox-notification-service:
+ auth-service:
+    build:
+      context: .
+      dockerfile: auth-service/Dockerfile
+    container_name: apex-micro-auth
+    ports:
+      - "8082:8082"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/apexbank_db
+      SPRING_DATASOURCE_USERNAME: ${LOCAL_DB_USER:-apexbank}
+      SPRING_DATASOURCE_PASSWORD: ${LOCAL_DB_PASSWORD:-apexbank_local_dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+  
+ outbox-notification-service:
     build:
       context: .
       dockerfile: outbox-notification-service/Dockerfile
