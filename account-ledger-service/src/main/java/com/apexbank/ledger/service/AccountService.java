@@ -2,8 +2,10 @@ package com.apexbank.ledger.service;
 
 import com.apexbank.ledger.domain.AccountStatus;
 import com.apexbank.ledger.domain.LedgerAccount;
+import com.apexbank.ledger.dto.AccountBalanceResponse;
 import com.apexbank.ledger.dto.AccountResponse;
 import com.apexbank.ledger.dto.CreateAccountRequest;
+import com.apexbank.ledger.exception.AccountNotFoundException;
 import com.apexbank.ledger.repository.LedgerAccountRepository;
 import lombok.RequiredArgsConstructor;
 import org.springframework.stereotype.Service;
@@ -36,5 +38,12 @@ public class AccountService {
 
         LedgerAccount saved = ledgerAccountRepository.save(account);
         return AccountResponse.from(saved);
+    }
+
+    @Transactional(readOnly = true)
+    public AccountBalanceResponse getAccountBalance(UUID accountId) {
+        LedgerAccount account = ledgerAccountRepository.findById(accountId)
+                .orElseThrow(() -> new AccountNotFoundException(accountId));
+        return AccountBalanceResponse.from(account);
     }
 }
