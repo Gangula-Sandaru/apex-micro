@@ -1,13 +1,21 @@
-# Minimal JRE 21 runtime using pre-built JAR from CI (no Maven Central calls during Docker build)
+# Minimal Java 21 runtime
 FROM eclipse-temurin:21-jre-alpine AS runtime
+
+# Upgrade packages and create non-root user
 RUN apk upgrade --no-cache \
     && addgroup -S spring \
     && adduser -S spring -G spring
 
 WORKDIR /app
+
+# Copy pre-built JAR from Maven/CI
 COPY --chown=spring:spring account-ledger-service/target/*.jar app.jar
 
+# Run as non-root user
 USER spring:spring
-EXPOSE 8083
 
+# Application port
+EXPOSE 8084
+
+# Start Spring Boot application
 ENTRYPOINT ["java", "-XX:+UseZGC", "-XX:+ZGenerational", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]

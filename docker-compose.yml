@@ -1,0 +1,88 @@
+#services:
+  #account-ledger-service:
+  #  build:
+   #   context: .
+     # dockerfile: Dockerfile
+   # container_name: account-ledger-service
+  #  restart: unless-stopped
+
+   # ports:
+  #    - "8082:8082"
+
+ #   environment:
+   #   SPRING_DATASOURCE_URL: jdbc:postgresql://account-ledger-db:5432/account_ledger_db
+  #    SPRING_DATASOURCE_USERNAME: account_ledger_user
+  #   SPRING_DATASOURCE_PASSWORD: account_ledger_pass
+
+  #  depends_on:
+   #   account-ledger-db:
+    #    condition: service_healthy
+
+ # account-ledger-db:
+  #  image: postgres:16-alpine
+  #  container_name: account-ledger-db
+  #  restart: unless-stopped
+
+   # environment:
+  #    POSTGRES_DB: account_ledger_db
+   #   POSTGRES_USER: account_ledger_user
+   #   POSTGRES_PASSWORD: account_ledger_pass
+
+   # ports:
+    #  - "5435:5432"
+
+   # volumes:
+    #  - account_ledger_pg_data:/var/lib/postgresql/data
+
+   # healthcheck:
+   #   test: ["CMD-SHELL", "pg_isready -U account_ledger_user -d account_ledger_db"]
+    #  interval: 10s
+    #  timeout: 5s
+    #  retries: 5
+#
+#volumes:
+  #account_ledger_pg_data:
+
+
+
+
+
+name: apex-micro
+
+services:
+  postgres:
+    image: postgres:16-alpine
+    container_name: apex-micro-postgres
+    ports:
+      - "5433:5432"
+    environment:
+      POSTGRES_DB: apexbank_db
+      POSTGRES_USER: ${LOCAL_DB_USER:-apexbank}
+      POSTGRES_PASSWORD: ${LOCAL_DB_PASSWORD:-apexbank_local_dev}
+    volumes:
+      - apex_micro_pg_data:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${LOCAL_DB_USER:-apexbank} -d apexbank_db"]
+      interval: 10s
+      timeout: 5s
+      retries: 5
+    restart: unless-stopped
+
+  account-ledger-service:
+    build:
+      context: .
+      dockerfile: account-ledger-service/Dockerfile
+    container_name: apex-micro-account-ledger-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/apexbank_db
+      SPRING_DATASOURCE_USERNAME: ${LOCAL_DB_USER:-apexbank}
+      SPRING_DATASOURCE_PASSWORD: ${LOCAL_DB_PASSWORD:-apexbank_local_dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
+volumes:
+  apex_micro_pg_data:
