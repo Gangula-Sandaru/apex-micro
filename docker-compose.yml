@@ -35,7 +35,6 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  
  outbox-notification-service:
     build:
       context: .
@@ -50,8 +49,7 @@ services:
     depends_on:
       postgres:
         condition: service_healthy
-    restart: unless-stopped
-    
+    restart: unless-stopped    
     
   account-ledger-service:
     build:
@@ -69,48 +67,5 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-    volumes:
-    apex_micro_pg_data:
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
-
+volumes:
+  apex_micro_pg_data:
