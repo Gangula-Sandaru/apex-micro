@@ -1,0 +1,9 @@
+spring:
+  datasource:
+    url: jdbc:postgresql://localhost:5433/apexbank_db?currentSchema=ledger
+    username: ${LOCAL_DB_USER:apexbank}
+    password: ${LOCAL_DB_PASSWORD:apexbank_local_dev}
+  jpa:
+    hibernate:
+      ddl-auto: update
+    show-sql: true

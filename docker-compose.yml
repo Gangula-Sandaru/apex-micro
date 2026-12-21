@@ -35,12 +35,27 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
-  
  outbox-notification-service:
     build:
       context: .
       dockerfile: outbox-notification-service/Dockerfile
     container_name: apex-micro-outbox-notification-service
+    ports:
+      - "8083:8083"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/apexbank_db
+      SPRING_DATASOURCE_USERNAME: ${LOCAL_DB_USER:-apexbank}
+      SPRING_DATASOURCE_PASSWORD: ${LOCAL_DB_PASSWORD:-apexbank_local_dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped    
+    
+  account-ledger-service:
+    build:
+      context: .
+      dockerfile: account-ledger-service/Dockerfile
+    container_name: apex-micro-account-ledger-service
     ports:
       - "8083:8083"
     environment:
