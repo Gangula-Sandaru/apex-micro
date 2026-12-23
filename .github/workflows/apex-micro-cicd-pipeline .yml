@@ -178,6 +178,7 @@ jobs:
           docker push \
             $REGISTRY/apex-micro/${{ matrix.service }}:latest
 
+      
       - name: Deploy Container to AWS EC2
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
@@ -186,15 +187,24 @@ jobs:
           username: ec2-user
           key: ${{ secrets.EC2_SSH_KEY }}
           script: |
+            set -euo pipefail
+
+            echo "Checking EC2 AWS permissions..."
+            aws sts get-caller-identity
+
+            echo "Logging in to Amazon ECR..."
             aws ecr get-login-password --region ap-southeast-2 | \
               docker login --username AWS --password-stdin \
               ${{ steps.login-ecr.outputs.registry }}
 
+            echo "Pulling Docker image..."
             docker pull \
-              ${{ steps.login-ecr.outputs.registry }}/apex-micro/${{ matrix.service }}:latest
+              ${{ steps.login-ecr.outputs.registry }}/apex-micro/${{ matrix.service }}:${{ github.sha }}
 
+            echo "Removing old container..."
             docker rm -f ${{ matrix.service }} || true
 
+            echo "Starting new container..."
             docker run -d \
               --name ${{ matrix.service }} \
               --restart unless-stopped \
@@ -203,6 +213,9 @@ jobs:
               -e SPRING_DATASOURCE_URL="${{ secrets.RDS_JDBC_URL }}" \
               -e SPRING_DATASOURCE_USERNAME="${{ secrets.RDS_USERNAME }}" \
               -e SPRING_DATASOURCE_PASSWORD="${{ secrets.RDS_PASSWORD }}" \
-              ${{ steps.login-ecr.outputs.registry }}/apex-micro/${{ matrix.service }}:latest
+              ${{ steps.login-ecr.outputs.registry }}/apex-micro/${{ matrix.service }}:${{ github.sha }}
 
-            docker image prune -f
+            echo "Checking container status..."
+            docker ps -a --filter "name=${{ matrix.service }}"
+
+            echo "Deployment completed!"
