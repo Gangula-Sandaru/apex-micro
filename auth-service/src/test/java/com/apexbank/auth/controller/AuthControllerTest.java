@@ -24,6 +24,8 @@ import java.time.Instant;
 import java.util.UUID;
 
 import static org.mockito.ArgumentMatchers.any;
+import static org.mockito.Mockito.doNothing;
+import static org.mockito.Mockito.doThrow;
 import static org.mockito.Mockito.when;
 import static org.springframework.test.web.servlet.request.MockMvcRequestBuilders.post;
 import static org.springframework.test.web.servlet.result.MockMvcResultMatchers.jsonPath;
@@ -188,6 +190,42 @@ class AuthControllerTest {
         RefreshTokenRequest request = new RefreshTokenRequest("");
 
         mockMvc.perform(post("/api/v1/auth/refresh-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void logout_validRefreshToken_returnsNoContent() throws Exception {
+        doNothing().when(authService).logout(any(RefreshTokenRequest.class));
+
+        RefreshTokenRequest request = new RefreshTokenRequest("valid-refresh-jwt");
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isNoContent());
+    }
+
+    @Test
+    void logout_invalidOrRevokedToken_returnsUnauthorized() throws Exception {
+        doThrow(new InvalidTokenException("Refresh token is invalid or revoked"))
+                .when(authService).logout(any(RefreshTokenRequest.class));
+
+        RefreshTokenRequest request = new RefreshTokenRequest("revoked-jwt");
+
+        mockMvc.perform(post("/api/v1/auth/logout")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Refresh token is invalid or revoked"));
+    }
+
+    @Test
+    void logout_blankToken_returnsBadRequest() throws Exception {
+        RefreshTokenRequest request = new RefreshTokenRequest("");
+
+        mockMvc.perform(post("/api/v1/auth/logout")
                         .contentType(MediaType.APPLICATION_JSON)
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isBadRequest());
