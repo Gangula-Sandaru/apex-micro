@@ -14,7 +14,7 @@ COPY --chown=spring:spring outbox-notification-service/target/*.jar app.jar
 USER spring:spring
 
 # Application port
-EXPOSE 8083
+EXPOSE 8082
 
 # Start Spring Boot application
 ENTRYPOINT ["java", "-XX:+UseZGC", "-XX:+ZGenerational", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]

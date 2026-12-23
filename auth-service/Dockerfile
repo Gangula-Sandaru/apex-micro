@@ -8,6 +8,6 @@ WORKDIR /app
 COPY --chown=spring:spring auth-service/target/*.jar app.jar
 
 USER spring:spring
-EXPOSE 8082
+EXPOSE 8081
 
 ENTRYPOINT ["java", "-XX:+UseZGC", "-XX:+ZGenerational", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
