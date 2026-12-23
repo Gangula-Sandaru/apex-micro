@@ -1,6 +1,9 @@
 package com.apexbank.auth.controller;
 
 import com.apexbank.auth.dto.AuthResponse;
+import com.apexbank.auth.dto.LoginRequest;
+import com.apexbank.auth.dto.LoginResponse;
+import com.apexbank.auth.dto.RefreshTokenRequest;
 import com.apexbank.auth.dto.RegisterRequest;
 import com.apexbank.auth.service.AuthService;
 import jakarta.validation.Valid;
@@ -24,5 +27,21 @@ public class AuthController {
     @PostMapping("/register")
     public ResponseEntity<AuthResponse> register(@Valid @RequestBody RegisterRequest request) {
         return ResponseEntity.status(HttpStatus.CREATED).body(authService.register(request));
+    }
+
+    @PostMapping("/login")
+    public ResponseEntity<LoginResponse> login(@Valid @RequestBody LoginRequest request) {
+        return ResponseEntity.ok(authService.login(request));
+    }
+
+    @PostMapping("/refresh-token")
+    public ResponseEntity<LoginResponse> refreshToken(@Valid @RequestBody RefreshTokenRequest request) {
+        return ResponseEntity.ok(authService.refreshToken(request));
+    }
+
+    @PostMapping("/logout")
+    public ResponseEntity<Void> logout(@Valid @RequestBody RefreshTokenRequest request) {
+        authService.logout(request);
+        return ResponseEntity.noContent().build();
     }
 }
