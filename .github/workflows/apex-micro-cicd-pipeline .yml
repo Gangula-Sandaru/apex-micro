@@ -179,45 +179,121 @@ jobs:
             $REGISTRY/apex-micro/${{ matrix.service }}:latest
 
       
-      - name: Deploy Container to AWS EC2
+
+      - name: Deploy Container to AWS EC2 with Automatic Rollback
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ec2-user
           key: ${{ secrets.EC2_SSH_KEY }}
+          command_timeout: 10m
           script: |
             set -euo pipefail
+
+            SERVICE="${{ matrix.service }}"
+            PORT="${{ matrix.port }}"
+            REGISTRY="${{ steps.login-ecr.outputs.registry }}"
+            IMAGE="$REGISTRY/apex-micro/$SERVICE:${{ github.sha }}"
+            CONTAINER="$SERVICE"
+            PREVIOUS="$SERVICE-previous"
+
+            echo "======================================"
+            echo "Deploying $SERVICE"
+            echo "Image: $IMAGE"
+            echo "======================================"
 
             echo "Checking EC2 AWS permissions..."
             aws sts get-caller-identity
 
             echo "Logging in to Amazon ECR..."
             aws ecr get-login-password --region ap-southeast-2 | \
-              docker login --username AWS --password-stdin \
-              ${{ steps.login-ecr.outputs.registry }}
+              docker login --username AWS --password-stdin "$REGISTRY"
 
-            echo "Pulling Docker image..."
-            docker pull \
-              ${{ steps.login-ecr.outputs.registry }}/apex-micro/${{ matrix.service }}:${{ github.sha }}
+            echo "Pulling new image..."
+            docker pull "$IMAGE"
 
-            echo "Removing old container..."
-            docker rm -f ${{ matrix.service }} || true
+            # Remove an older backup container, if one exists.
+            docker rm -f "$PREVIOUS" 2>/dev/null || true
+
+            # Keep the currently running container as the rollback version.
+            OLD_EXISTS=false
+
+            if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
+              echo "Saving current container for rollback..."
+              docker stop "$CONTAINER"
+              docker rename "$CONTAINER" "$PREVIOUS"
+              OLD_EXISTS=true
+            fi
+
+            # Function to restore the previous version.
+            rollback() {
+              echo "======================================"
+              echo "DEPLOYMENT FAILED - ROLLING BACK"
+              echo "======================================"
+
+              docker rm -f "$CONTAINER" 2>/dev/null || true
+
+              if [ "$OLD_EXISTS" = true ]; then
+                docker rename "$PREVIOUS" "$CONTAINER"
+                docker start "$CONTAINER"
+                echo "Previous version restored successfully."
+              else
+                echo "No previous container available for rollback."
+              fi
+            }
 
             echo "Starting new container..."
 
-            docker run -d \
-              --name auth-service \
+            if ! docker run -d \
+              --name "$CONTAINER" \
               --restart unless-stopped \
-              -p 8081:8081 \
+              -p "$PORT:$PORT" \
               -e JAVA_TOOL_OPTIONS="-Xmx256m" \
               -e SPRING_DATASOURCE_URL="${{ secrets.RDS_JDBC_URL }}" \
               -e SPRING_DATASOURCE_USERNAME="${{ secrets.RDS_USERNAME }}" \
               -e SPRING_DATASOURCE_PASSWORD="${{ secrets.RDS_PASSWORD }}" \
-              009688440248.dkr.ecr.ap-southeast-2.amazonaws.com/apex-micro/auth-service:${{ env.IMAGE_TAG }}
-            
-            echo "Checking container status..."
-            
-            docker ps -a --filter "name=auth-service"
-            
-            echo "Deployment completed!"
+              "$IMAGE"; then
+
+              rollback
+              exit 1
+            fi
+
+            echo "Waiting for application health check..."
+
+            HEALTHY=false
+
+            for attempt in $(seq 1 30); do
+
+              if curl -fsS "http://localhost:$PORT/actuator/health" >/dev/null; then
+                HEALTHY=true
+                break
+              fi
+
+              echo "Health check attempt $attempt/30..."
+              sleep 5
+
+            done
+
+            if [ "$HEALTHY" = false ]; then
+              echo "New application failed health check."
+              docker logs --tail 100 "$CONTAINER" || true
+              rollback
+              exit 1
+            fi
+
+            echo "======================================"
+            echo "NEW VERSION IS HEALTHY"
+            echo "======================================"
+
+            # Delete the old container only after successful health check.
+            if [ "$OLD_EXISTS" = true ]; then
+              docker rm -f "$PREVIOUS"
+            fi
+
+            echo "Deployment successful!"
+
+            docker ps -a --filter "name=$CONTAINER"
+
+            echo "Docker disk usage:"
+            docker system df
