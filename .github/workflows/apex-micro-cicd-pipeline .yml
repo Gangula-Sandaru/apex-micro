@@ -38,7 +38,7 @@ jobs:
           cache: 'maven'
 
       - name: Build, run JUnit 5 tests, package JARs & generate JaCoCo report
-        run: mvn -B clean verify jacoco:report
+        run: mvn -B clean verify   # remove jacoco
 
       - name: SonarQube Cloud Static Analysis & Quality Gate Scan
         env:
