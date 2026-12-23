@@ -211,7 +211,7 @@ jobs:
               -p ${{ matrix.port }}:${{ matrix.port }} \
               -e JAVA_TOOL_OPTIONS="-Xmx256m" \
               -e SPRING_DATASOURCE_URL="${{ secrets.RDS_JDBC_URL }}" \
-              -e SPRING_DATASOURCE_USERNAME="${{ secrets.RDS_USERNAME }}" \
+              -e SPRING_DATASOURCE_USERNAME="${{ secrets.RDS_USERNAME }}"
               -e SPRING_DATASOURCE_PASSWORD="${{ secrets.RDS_PASSWORD }}" \
               ${{ steps.login-ecr.outputs.registry }}/apex-micro/${{ matrix.service }}:${{ github.sha }}
 
