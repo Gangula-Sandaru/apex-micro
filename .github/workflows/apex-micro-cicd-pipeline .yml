@@ -118,13 +118,13 @@ jobs:
         run: |
           docker build \
             -f ${{ matrix.dockerfile }} \
-            -t apexbank/${{ matrix.service }}:${{ github.sha }} \
+            -t apex-micro/${{ matrix.service }}:${{ github.sha }} \
             .
 
       - name: Trivy Container Vulnerability Scan
         uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
         with:
-          image-ref: apexbank/${{ matrix.service }}:${{ github.sha }}
+          image-ref: apex-micro/${{ matrix.service }}:${{ github.sha }}
           vuln-type: 'os'
           format: 'table'
           exit-code: '1'
@@ -134,7 +134,7 @@ jobs:
       - name: Trivy Java Dependency SCA Audit
         uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
         with:
-          image-ref: apexbank/${{ matrix.service }}:${{ github.sha }}
+          image-ref: apex-micro/${{ matrix.service }}:${{ github.sha }}
           vuln-type: 'library'
           format: 'table'
           exit-code: '0'
@@ -164,18 +164,18 @@ jobs:
           REGISTRY=${{ steps.login-ecr.outputs.registry }}
 
           docker tag \
-            apexbank/${{ matrix.service }}:${{ github.sha }} \
-            $REGISTRY/apexbank/${{ matrix.service }}:${{ github.sha }}
+            apex-micro/${{ matrix.service }}:${{ github.sha }} \
+            $REGISTRY/apex-micro/${{ matrix.service }}:${{ github.sha }}
 
           docker tag \
-            apexbank/${{ matrix.service }}:${{ github.sha }} \
-            $REGISTRY/apexbank/${{ matrix.service }}:latest
+            apex-micro/${{ matrix.service }}:${{ github.sha }} \
+            $REGISTRY/apex-micro/${{ matrix.service }}:latest
 
           docker push \
-            $REGISTRY/apexbank/${{ matrix.service }}:${{ github.sha }}
+            $REGISTRY/apex-micro/${{ matrix.service }}:${{ github.sha }}
 
           docker push \
-            $REGISTRY/apexbank/${{ matrix.service }}:latest
+            $REGISTRY/apex-micro/${{ matrix.service }}:latest
 
       - name: Deploy Container to AWS EC2
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
@@ -190,7 +190,7 @@ jobs:
               ${{ steps.login-ecr.outputs.registry }}
 
             docker pull \
-              ${{ steps.login-ecr.outputs.registry }}/apexbank/${{ matrix.service }}:latest
+              ${{ steps.login-ecr.outputs.registry }}/apex-micro/${{ matrix.service }}:latest
 
             docker rm -f ${{ matrix.service }} || true
 
@@ -202,6 +202,6 @@ jobs:
               -e SPRING_DATASOURCE_URL="${{ secrets.RDS_JDBC_URL }}" \
               -e SPRING_DATASOURCE_USERNAME="${{ secrets.RDS_USERNAME }}" \
               -e SPRING_DATASOURCE_PASSWORD="${{ secrets.RDS_PASSWORD }}" \
-              ${{ steps.login-ecr.outputs.registry }}/apexbank/${{ matrix.service }}:latest
+              ${{ steps.login-ecr.outputs.registry }}/apex-micro/${{ matrix.service }}:latest
 
             docker image prune -f
