@@ -3,8 +3,13 @@ package com.apexbank.auth.controller;
 import com.apexbank.auth.config.SecurityConfig;
 import com.apexbank.auth.domain.UserRole;
 import com.apexbank.auth.dto.AuthResponse;
+import com.apexbank.auth.dto.LoginRequest;
+import com.apexbank.auth.dto.LoginResponse;
+import com.apexbank.auth.dto.RefreshTokenRequest;
 import com.apexbank.auth.dto.RegisterRequest;
 import com.apexbank.auth.exception.EmailAlreadyExistsException;
+import com.apexbank.auth.exception.InvalidCredentialsException;
+import com.apexbank.auth.exception.InvalidTokenException;
 import com.apexbank.auth.service.AuthService;
 import com.fasterxml.jackson.databind.ObjectMapper;
 import org.junit.jupiter.api.Test;
@@ -83,5 +88,108 @@ class AuthControllerTest {
                         .content(objectMapper.writeValueAsString(request)))
                 .andExpect(status().isConflict())
                 .andExpect(jsonPath("$.detail").value("Account already exists for email: alice@apexbank.com"));
+    }
+
+    @Test
+    void login_validCredentials_returnsOkWithJwtTokens() throws Exception {
+        UUID userId = UUID.randomUUID();
+        LoginResponse response = new LoginResponse(
+                userId,
+                "alice@apexbank.com",
+                "Alice Smith",
+                UserRole.CUSTOMER,
+                "access-jwt-token",
+                "refresh-jwt-token",
+                "Bearer",
+                900L
+        );
+        when(authService.login(any(LoginRequest.class))).thenReturn(response);
+
+        LoginRequest request = new LoginRequest("alice@apexbank.com", "StrongPass123!");
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.userId").value(userId.toString()))
+                .andExpect(jsonPath("$.email").value("alice@apexbank.com"))
+                .andExpect(jsonPath("$.accessToken").value("access-jwt-token"))
+                .andExpect(jsonPath("$.refreshToken").value("refresh-jwt-token"))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"))
+                .andExpect(jsonPath("$.expiresIn").value(900));
+    }
+
+    @Test
+    void login_invalidPayload_returnsBadRequest() throws Exception {
+        LoginRequest request = new LoginRequest("not-an-email", "");
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
+    }
+
+    @Test
+    void login_invalidCredentials_returnsUnauthorized() throws Exception {
+        when(authService.login(any(LoginRequest.class)))
+                .thenThrow(new InvalidCredentialsException());
+
+        LoginRequest request = new LoginRequest("alice@apexbank.com", "WrongPass!");
+
+        mockMvc.perform(post("/api/v1/auth/login")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Invalid email or password"));
+    }
+
+    @Test
+    void refreshToken_validToken_returnsOkWithNewTokens() throws Exception {
+        UUID userId = UUID.randomUUID();
+        LoginResponse response = new LoginResponse(
+                userId,
+                "alice@apexbank.com",
+                "Alice Smith",
+                UserRole.CUSTOMER,
+                "new-access-jwt",
+                "new-refresh-jwt",
+                "Bearer",
+                900L
+        );
+        when(authService.refreshToken(any(RefreshTokenRequest.class))).thenReturn(response);
+
+        RefreshTokenRequest request = new RefreshTokenRequest("valid-refresh-jwt");
+
+        mockMvc.perform(post("/api/v1/auth/refresh-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isOk())
+                .andExpect(jsonPath("$.accessToken").value("new-access-jwt"))
+                .andExpect(jsonPath("$.refreshToken").value("new-refresh-jwt"))
+                .andExpect(jsonPath("$.tokenType").value("Bearer"));
+    }
+
+    @Test
+    void refreshToken_invalidToken_returnsUnauthorized() throws Exception {
+        when(authService.refreshToken(any(RefreshTokenRequest.class)))
+                .thenThrow(new InvalidTokenException("Invalid or expired JWT token"));
+
+        RefreshTokenRequest request = new RefreshTokenRequest("expired-jwt");
+
+        mockMvc.perform(post("/api/v1/auth/refresh-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isUnauthorized())
+                .andExpect(jsonPath("$.detail").value("Invalid or expired JWT token"));
+    }
+
+    @Test
+    void refreshToken_blankToken_returnsBadRequest() throws Exception {
+        RefreshTokenRequest request = new RefreshTokenRequest("");
+
+        mockMvc.perform(post("/api/v1/auth/refresh-token")
+                        .contentType(MediaType.APPLICATION_JSON)
+                        .content(objectMapper.writeValueAsString(request)))
+                .andExpect(status().isBadRequest());
     }
 }
