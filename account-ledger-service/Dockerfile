@@ -15,7 +15,7 @@ COPY --chown=spring:spring account-ledger-service/target/*.jar app.jar
 USER spring:spring
 
 # Application port
-EXPOSE 8084
+EXPOSE 8083
 
 # Start Spring Boot application
 ENTRYPOINT ["java", "-XX:+UseZGC", "-XX:+ZGenerational", "-XX:MaxRAMPercentage=75.0", "-jar", "app.jar"]
