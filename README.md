@@ -391,42 +391,46 @@ For AWS deployment, you will additionally need:
 
 ## 8. Installation and Local Setup
 
-Follow these steps to run ApexMicro on your local machine.
+Follow these steps to set up and run ApexMicro locally.
 
 ### Step 1: Clone the Repository
 
 ```bash
 git clone https://github.com/YOUR_USERNAME/ApexMicro.git
-```
-
-Navigate to the project directory:
-
-```bash
 cd ApexMicro
 ```
 
 ### Step 2: Configure Environment Variables
 
-Configure the database connection details and other required application settings.
+Configure the required environment variables for database connections and other application settings.
 
-For example:
+Create a `.env` file in the repository root (if required by your Docker Compose configuration).
 
-```properties
-SPRING_DATASOURCE_URL=jdbc:postgresql://localhost:5433/apex
-SPRING_DATASOURCE_USERNAME=your_username
-SPRING_DATASOURCE_PASSWORD=your_password
+Example:
+
+```env
+LOCAL_DB_USER=apexbank
+LOCAL_DB_PASSWORD=your_local_database_password
 ```
 
-Use the actual environment variables and configuration keys required by each microservice.
+Use the appropriate environment variables and configuration keys required by each microservice.
 
-**Important:** Never commit database passwords, AWS credentials, private keys or other secrets to GitHub.
+**Important:** Never commit `.env` files, database passwords, AWS credentials, private keys, or other sensitive information to GitHub.
 
 ### Step 3: Build the Project
 
-Build all Maven modules from the repository root:
+ApexMicro uses Maven to manage its multi-module project.
+
+If Maven and Java 21 are installed locally, build the project using:
 
 ```bash
 mvn clean install -DskipTests
+```
+
+Alternatively, use Maven inside Docker without installing Maven locally:
+
+```bash
+docker run --rm -v "%cd%:/app" -v apexbank-maven-cache:/root/.m2 -w /app maven:3.9-eclipse-temurin-21 mvn clean package -DskipTests
 ```
 
 To build and execute tests:
@@ -437,58 +441,54 @@ mvn clean verify
 
 ### Step 4: Start the Database
 
-If your repository includes a Docker Compose configuration for PostgreSQL, start it using:
+If you prefer running PostgreSQL separately using Docker Compose:
 
 ```bash
 docker compose up -d postgres
 ```
 
-If the database service has a different Compose name, use that service name instead.
-
-Alternatively, configure an existing local PostgreSQL database.
+Alternatively, you can start the complete application using the Docker Compose setup described in [Section 9](#9-running-with-docker).
 
 ### Step 5: Run the Microservices
 
-Start each service using Maven.
+If you want to run individual microservices directly using Maven, start each service in a separate terminal.
 
-Auth Service:
+**Auth Service:**
 
 ```bash
 cd auth-service
 mvn spring-boot:run
 ```
 
-Notification Service:
+**Notification Service:**
 
 ```bash
 cd outbox-notification-service
 mvn spring-boot:run
 ```
 
-Account Ledger Service:
+**Account Ledger Service:**
 
 ```bash
 cd account-ledger-service
 mvn spring-boot:run
 ```
 
-Micro Loan Service:
+**Micro Loan Service:**
 
 ```bash
 cd micro-loan-service
 mvn spring-boot:run
 ```
 
-P2P Payment Service:
+**P2P Payment Service:**
 
 ```bash
 cd p2p-payment-service
 mvn spring-boot:run
 ```
 
-Run each service in a separate terminal, or configure your IDE to launch them independently.
-
-Ensure each service has the correct database configuration and port.
+Ensure each service has the correct database configuration, environment variables, and port settings.
 
 ### Step 6: Access the Application
 
@@ -510,59 +510,112 @@ The exact API endpoints depend on the controllers implemented in each service.
 
 ## 9. Running with Docker
 
-ApexMicro supports Docker-based deployment.
+ApexMicro supports containerized deployment using Docker and Docker Compose. This approach allows developers to build and run the microservices and their dependencies in isolated containers.
 
-Build the application JAR files first:
+### 9.1 Prerequisites
 
-```bash
-mvn clean package -DskipTests
+Ensure the following tools are installed:
+
+- Docker Desktop
+- Docker Compose (included with Docker Desktop)
+- Git
+
+### 9.2 Configure Environment Variables
+
+Create a `.env` file in the repository root if it does not already exist.
+
+Example:
+
+```env
+LOCAL_DB_USER=apexbank
+LOCAL_DB_PASSWORD=your_local_database_password
 ```
 
-Build individual Docker images from the repository root:
+These variables are used by Docker Compose to configure the PostgreSQL database and Spring Boot microservices.
+
+### 9.3 Build the Application
+
+Build all Maven modules using Maven inside a Docker container:
 
 ```bash
-docker build -f auth-service/Dockerfile \
-  -t apex-micro/auth-service:latest .
+docker run --rm -v "%cd%:/app" -v apexbank-maven-cache:/root/.m2 -w /app maven:3.9-eclipse-temurin-21 mvn clean package -DskipTests
 ```
+
+This command:
+
+- Uses Maven 3.9 with Eclipse Temurin Java 21.
+- Mounts the project directory into the temporary Maven container.
+- Uses a persistent Docker volume to cache Maven dependencies.
+- Builds the application JAR files.
+- Removes the temporary Maven container after completion.
+
+### 9.4 Build Docker Images
+
+Build the Docker images for all services using Docker Compose:
 
 ```bash
-docker build -f outbox-notification-service/Dockerfile \
-  -t apex-micro/outbox-notification-service:latest .
+docker compose build --no-cache
 ```
 
-```bash
-docker build -f account-ledger-service/Dockerfile \
-  -t apex-micro/account-ledger-service:latest .
-```
+The `--no-cache` option forces Docker to rebuild images without using cached build layers.
 
-```bash
-docker build -f micro-loan-service/Dockerfile \
-  -t apex-micro/micro-loan-service:latest .
-```
+### 9.5 Start the Application
 
-```bash
-docker build -f p2p-payment-service/Dockerfile \
-  -t apex-micro/p2p-payment-service:latest .
-```
-
-Check available Docker images:
-
-```bash
-docker images
-```
-
-Start containers using Docker Compose if the Compose configuration is available and correctly configured:
+Start all configured services in detached mode:
 
 ```bash
 docker compose up -d
 ```
 
-Check running containers:
+Docker Compose automatically creates and starts the required containers and networks.
+
+### 9.6 Verify Running Containers
+
+Check the running containers:
 
 ```bash
 docker ps
 ```
 
+View application logs:
+
+```bash
+docker compose logs -f
+```
+
+To view logs for a specific service:
+
+```bash
+docker compose logs -f auth-service
+```
+
+### 9.7 Access the Application
+
+Once the containers are running, access the configured service endpoints:
+
+| Service | Local URL |
+|---|---|
+| Auth | http://localhost:8081 |
+| Notification | http://localhost:8082 |
+| Ledger | http://localhost:8083 |
+| Micro Loan | http://localhost:8084 |
+| P2P Payment | http://localhost:8085 |
+
+### 9.8 Stop the Application
+
+Stop and remove the application containers and Compose network:
+
+```bash
+docker compose down
+```
+
+To also remove the PostgreSQL data volume:
+
+```bash
+docker compose down -v
+```
+
+**Warning:** The `-v` option removes associated Compose-managed volumes, which may permanently delete your local database data.
 ---
 
 ## 10. GitHub Actions Configuration
@@ -643,63 +696,40 @@ For AWS deployment, replace localhost with the appropriate host and port, subjec
 
 ---
 
-## 12. Learning Objectives
 
-This project demonstrates practical concepts in:
+## 12. License
 
-- Microservices architecture
-- Spring Boot application development
-- REST API development and integration
-- JWT-based authentication
-- PostgreSQL database integration
-- Docker image creation and containerization
-- Docker Compose orchestration
-- GitHub Actions CI/CD automation
-- AWS EC2 deployment
-- Amazon ECR container management
-- Amazon RDS database hosting
-- SonarQube code quality analysis
-- JaCoCo test coverage reporting
-- Trivy vulnerability scanning
-- Automated deployment health checks
-- Container rollback strategies
+ApexMicro is an open-source educational project licensed under the **MIT License**.
+
+You are free to use, copy, modify, distribute, and adapt the source code, subject to the terms and conditions of the license.
+
+See the [LICENSE](LICENSE) file for details.
 
 ---
 
-## 13. Project Limitations
+## 13. Project Contributors 👨‍💻
 
-ApexMicro is intentionally designed as a simplified demonstration project.
+Built collaboratively with ☕, creativity, teamwork, and countless debugging sessions.
 
-It does not aim to implement the complete functionality, security controls, regulatory requirements or operational reliability of a real banking platform.
-
-Some functionalities may be simplified, simulated or limited to demonstrating API integration and cloud deployment.
-
-The project should not be used to store real customer information, process actual financial transactions or handle production banking operations.
-
----
-
-## 14. Future Improvements
-
-Potential improvements include:
-
-- API Gateway integration
-- Centralized frontend improvements
-- Centralized logging and monitoring
-- Distributed tracing
-- Message broker integration
-- Kubernetes deployment
-- Infrastructure as Code using Terraform
-- Automated integration testing
-- Enhanced security testing
+- **Gangula**
+- **Samara**
+- **Keshani**
+- **Nirmal**
 
 ---
 
-## 15. License
+## 14. Happy Coding! 🚀
 
-This project is intended for educational and demonstration purposes.
+Thanks for exploring ApexMicro!
 
-Add an appropriate open-source license to the repository if you intend to distribute the source code under specific reuse terms.
+Remember:
 
----
+- Code together, grow together.
+- Every bug is just an unexpected learning opportunity.
+- If it works, don't touch it... just kidding! 😁🤣😂
+- Keep experimenting, keep improving, and never stop learning.
+- Never trust code that works on the first try. 😉
 
-**ApexMicro – Demonstrating Microservices, DevSecOps and AWS Cloud Deployment.**
+**May your builds be successful, your APIs respond with 200 OK, and your bugs disappear without a trace!** 💻🔥
+
+*Made with ❤️, teamwork, and a little bit of caffeine.*
