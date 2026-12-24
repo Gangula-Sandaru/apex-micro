@@ -17,7 +17,7 @@ ApexMicro follows a microservices architecture with one frontend application com
 
 ![ApexMicro Architecture](docs/images/architecture.png)
 
-
+<!--
 ```text
                   ┌──────────────────────────────┐
                   │                              │
@@ -61,7 +61,7 @@ ApexMicro follows a microservices architecture with one frontend application com
                    │   Persistent Storage  │
                    └────────────────────────┘
 ```
-
+-->
 ### Microservices
 
 | Service | Port | Responsibility |
