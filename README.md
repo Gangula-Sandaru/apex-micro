@@ -86,6 +86,8 @@ The ApexMicro web application provides a simple user interface for demonstrating
 
 The frontend communicates with the backend microservices through REST APIs using HTTP requests and JWT-based authentication.
 
+--- 
+
 **Want to explore the complete application, including the frontend?**
 
 Visit the frontend repository and clone it:
@@ -115,24 +117,31 @@ The application demonstrates how multiple independent microservices can work tog
 ### 2.1 Authentication
 
 1. A user accesses the ApexMicro web application.
-2. The user enters login credentials.
+2. The user enters their login credentials.
 3. The frontend sends an authentication request to the Auth Service.
 4. The Auth Service validates the credentials.
-5. The service returns an authentication token.
-6. The frontend uses the token when accessing protected APIs.
+5. The Auth Service returns an authentication token (JWT).
+6. The frontend stores and uses the token as part of the authentication demonstration.
 
-### 2.2 Accessing Backend Services
+### 2.2 Accessing Backend Services (Frontend-Based Access Control)
 
-After authentication, the frontend can communicate with the other microservices.
+After successful authentication, users can access the frontend application interface and interact with the available microservices.
 
 Examples:
 
 - Account information is retrieved from the Account Ledger Service.
-- Notification information is retrieved from the Notification Service.
+- Notification information is retrieved from the Outbox Notification Service.
 - Loan-related information is retrieved from the Micro Loan Service.
 - Payment-related information is retrieved from the P2P Payment Service.
 
-JWT authentication is used to demonstrate secure API access.
+**Important design decision:**
+
+Frontend login is implemented to demonstrate client-side access control and route protection. However, backend microservices remain directly accessible through their API endpoints without requiring frontend authentication.
+
+JWT authentication is demonstrated through the login workflow and frontend API requests, but backend API security is not enforced as part of this project's demonstration scope.
+
+> [!CAUTION]
+> **Security disclaimer:** This is an intentional design choice for educational and demonstration purposes only. It must not be used as a security model for real-world banking applications or production environments.
 
 ### 2.3 Microservice Independence
 
