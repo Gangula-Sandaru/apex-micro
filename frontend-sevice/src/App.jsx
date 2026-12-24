@@ -181,11 +181,20 @@ function App() {
       setTokens(nextTokens);
       if (!nextTokens.accessToken) {
         setUser(null);
+        setActiveTab('auth');
       }
     });
   }, []);
 
   const isAuthenticated = Boolean(tokens.accessToken);
+
+  function selectTab(tabKey) {
+    if (tabKey !== 'auth' && !isAuthenticated) {
+      setActiveTab('auth');
+      return;
+    }
+    setActiveTab(tabKey);
+  }
 
   // --- Auth Handlers ---
   async function handleLogin(e) {
@@ -261,6 +270,7 @@ function App() {
   // --- Notification Handlers ---
   async function handleSendNotification(e) {
     e.preventDefault();
+    if (!isAuthenticated) return;
     setSendNotifLoading(true);
     setSendNotifResult(null);
 
@@ -290,6 +300,7 @@ function App() {
   }
 
   async function handleRelayOutbox() {
+    if (!isAuthenticated) return;
     setRelayLoading(true);
     setRelayResult(null);
     const result = await sendApiRequest({
@@ -304,6 +315,7 @@ function App() {
 
   async function handleLookupByRecipient(e) {
     e.preventDefault();
+    if (!isAuthenticated) return;
     const id = recipientLookup.trim();
     if (!id) return;
     setNotifLookupLoading(true);
@@ -319,6 +331,7 @@ function App() {
 
   async function handleLookupByNotifId(e) {
     e.preventDefault();
+    if (!isAuthenticated) return;
     const id = notifIdLookup.trim();
     if (!id) return;
     setNotifLookupLoading(true);
@@ -335,6 +348,7 @@ function App() {
   // --- Accounts & Ledger Handlers ---
   async function handleCreateAccount(e) {
     e.preventDefault();
+    if (!isAuthenticated) return;
     setCreateAcctLoading(true);
     setCreateAcctResult(null);
 
@@ -359,6 +373,7 @@ function App() {
 
   async function handleCheckBalance(e) {
     e.preventDefault();
+    if (!isAuthenticated) return;
     const id = balanceAccountId.trim();
     if (!id) return;
     setBalanceLoading(true);
@@ -374,6 +389,7 @@ function App() {
 
   async function handleCreatePosting(e) {
     e.preventDefault();
+    if (!isAuthenticated) return;
     setCreatePostingLoading(true);
     setCreatePostingResult(null);
 
@@ -400,6 +416,7 @@ function App() {
 
   async function handleLookupPosting(e) {
     e.preventDefault();
+    if (!isAuthenticated) return;
     const id = postingIdLookup.trim();
     if (!id) return;
     setPostingLookupLoading(true);
@@ -515,12 +532,12 @@ function App() {
         </div>
 
         {/* Simple Navigation Tabs */}
-        <ul className="nav nav-pills mb-4 gap-2">
+        <ul className="nav nav-pills mb-4 gap-2 align-items-center">
           <li className="nav-item">
             <button
               type="button"
               className={`nav-link ${activeTab === 'auth' ? 'active' : 'bg-white border'}`}
-              onClick={() => setActiveTab('auth')}
+              onClick={() => selectTab('auth')}
             >
               1. Auth
             </button>
@@ -528,24 +545,63 @@ function App() {
           <li className="nav-item">
             <button
               type="button"
-              className={`nav-link ${
-                activeTab === 'notifications' ? 'active' : 'bg-white border'
+              className={`nav-link d-inline-flex align-items-center gap-2 ${
+                !isAuthenticated
+                  ? 'locked-tab'
+                  : activeTab === 'notifications'
+                    ? 'active'
+                    : 'bg-white border'
               }`}
-              onClick={() => setActiveTab('notifications')}
+              onClick={() => selectTab('notifications')}
+              disabled={!isAuthenticated}
+              title={
+                isAuthenticated
+                  ? 'Open Notifications service'
+                  : 'Sign in first to unlock Notifications'
+              }
             >
-              2. Notifications
+              <span>2. Notifications</span>
+              {!isAuthenticated && (
+                <span className="badge text-bg-secondary" aria-hidden="true">
+                  Locked
+                </span>
+              )}
             </button>
           </li>
           <li className="nav-item">
             <button
               type="button"
-              className={`nav-link ${activeTab === 'ledger' ? 'active' : 'bg-white border'}`}
-              onClick={() => setActiveTab('ledger')}
+              className={`nav-link d-inline-flex align-items-center gap-2 ${
+                !isAuthenticated
+                  ? 'locked-tab'
+                  : activeTab === 'ledger'
+                    ? 'active'
+                    : 'bg-white border'
+              }`}
+              onClick={() => selectTab('ledger')}
+              disabled={!isAuthenticated}
+              title={
+                isAuthenticated
+                  ? 'Open Accounts & Ledger service'
+                  : 'Sign in first to unlock Accounts & Ledger'
+              }
             >
-              3. Accounts &amp; Ledger
+              <span>3. Accounts &amp; Ledger</span>
+              {!isAuthenticated && (
+                <span className="badge text-bg-secondary" aria-hidden="true">
+                  Locked
+                </span>
+              )}
             </button>
           </li>
         </ul>
+
+        {!isAuthenticated && (
+          <div className="alert alert-warning py-2 px-3 small mb-4">
+            <strong>Services locked:</strong> Please sign in on the Auth tab to unlock{' '}
+            <strong>Notifications</strong> and <strong>Accounts &amp; Ledger</strong>.
+          </div>
+        )}
 
         {/* ================= AUTH TAB ================= */}
         {activeTab === 'auth' && (
@@ -596,7 +652,7 @@ function App() {
                   </form>
                   <StatusAlert
                     result={loginResult}
-                    successText="Signed in successfully. Tokens kept in memory only."
+                    successText="Signed in successfully. Notifications and Accounts & Ledger are now unlocked."
                   />
                 </div>
               </div>
@@ -756,7 +812,7 @@ function App() {
         )}
 
         {/* ================= NOTIFICATIONS TAB ================= */}
-        {activeTab === 'notifications' && (
+        {activeTab === 'notifications' && isAuthenticated && (
           <div className="row g-4">
             {/* Send Notification */}
             <div className="col-lg-6">
@@ -1081,7 +1137,7 @@ function App() {
         )}
 
         {/* ================= ACCOUNTS & LEDGER TAB ================= */}
-        {activeTab === 'ledger' && (
+        {activeTab === 'ledger' && isAuthenticated && (
           <div className="row g-4">
             {/* Create Account */}
             <div className="col-lg-6">

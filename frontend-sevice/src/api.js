@@ -313,6 +313,20 @@ export async function sendApiRequest({
   const normalizedPath = path.startsWith('/') ? path : `/${path}`;
   const url = `${service.basePath}${normalizedPath}`;
 
+  if (attachToken && serviceKey !== 'auth' && !tokenStore.accessToken) {
+    return {
+      ok: false,
+      status: 401,
+      statusText: 'Locked',
+      durationMs: 0,
+      headers: {},
+      data: null,
+      url,
+      method,
+      errorMessage: 'Sign in required to access this service.',
+    };
+  }
+
   const headers = {};
   if (body !== null && ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method)) {
     headers['Content-Type'] = 'application/json';

@@ -39,6 +39,15 @@ body {
   color: #ffffff;
 }
 
+.nav-pills .nav-link.locked-tab,
+.nav-pills .nav-link:disabled {
+  background-color: #e9ecef;
+  border: 1px solid #d1d5db;
+  color: #6b7280;
+  cursor: not-allowed;
+  opacity: 0.85;
+}
+
 .health-dot {
   width: 9px;
   height: 9px;
