@@ -176,70 +176,7 @@ The services communicate through REST APIs and can be deployed as separate Docke
 
 ApexMicro uses GitHub Actions to automate the build, testing, security scanning, containerization and deployment processes.
 
-### Pipeline Workflow
-
-
-## **ApexMicro – DevSecOps CI/CD Pipeline**
-
-**Developer Pushes Code**
-
-**GitHub Repository**
-
-**GitHub Actions**
-
-Automated CI/CD workflow
-
-**Build & Testing**
-
-Maven Build
-
-JUnit 5
-
-JaCoCo
-
-**Code Analysis**
-
-SonarQube Cloud – Static Code Analysis & Quality Gate
-
-**Docker Build**
-
-Build Docker Images for Five Microservices
-
-**Security Scanning**
-
-**Trivy OS Scan**
-
-OS vulnerabilities
-
-**Trivy Library Scan**
-
-Java dependencies
-
-**Amazon Elastic Container Registry (ECR)**
-
-Store versioned Docker images
-
-**Amazon EC2**
-
-Deployment environment
-
-**Container Deployment**
-
-Deploy five microservices using Docker
-
-**Health Checking**
-
-Spring Boot Actuator Health Endpoint
-
-**Healthy**
-
-Deployment Success
-
-**Unhealthy**
-
-Automatic Rollback
-
-Note: Your workflow currently pushes images to ECR and deploys to EC2 only for pushes to the main branch. SonarQube quality-gate waiting is currently disabled, and the Trivy library scan is configured not to fail the pipeline.
+![ApexMicro Architecture](docs/images/pipeline.png)
 <!--
 ```text
           Developer Pushes Code
