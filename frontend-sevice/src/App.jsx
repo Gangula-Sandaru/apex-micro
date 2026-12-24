@@ -3,7 +3,6 @@ import { createRoot } from 'react-dom/client';
 import 'bootstrap/dist/css/bootstrap.min.css';
 import './style.css';
 import {
-  SERVICES,
   getAuthTokens,
   loginUser,
   logoutUser,
@@ -12,52 +11,170 @@ import {
   subscribeTokenChanges,
 } from './api.js';
 
-const HTTP_METHODS = ['GET', 'POST', 'PUT', 'PATCH', 'DELETE'];
-
-function formatJson(value) {
-  if (value === null || value === undefined || value === '') {
-    return '(empty response body)';
-  }
-  if (typeof value === 'string') {
-    try {
-      return JSON.stringify(JSON.parse(value), null, 2);
-    } catch {
-      return value;
-    }
-  }
-  return JSON.stringify(value, null, 2);
+function formatDate(value) {
+  if (!value) return '-';
+  const d = new Date(value);
+  return Number.isNaN(d.getTime()) ? String(value) : d.toLocaleString();
 }
 
-function getStatusBadgeClass(status) {
-  if (status >= 200 && status < 300) return 'text-bg-success';
-  if (status === 0 || status >= 400) return 'text-bg-danger';
-  return 'text-bg-warning';
+function StatusAlert({ result, successText }) {
+  const [showRaw, setShowRaw] = useState(false);
+
+  if (!result) return null;
+
+  const isSuccess = result.ok;
+  const badgeClass = isSuccess ? 'text-bg-success' : 'text-bg-danger';
+  const alertClass = isSuccess ? 'alert-success' : 'alert-danger';
+
+  return (
+    <div className={`alert ${alertClass} py-2 px-3 small mt-3 mb-0`}>
+      <div className="d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div className="d-flex flex-wrap align-items-center gap-2">
+          <span className={`badge ${badgeClass}`}>
+            {result.status || 'ERR'} {result.statusText}
+          </span>
+          <span className="badge text-bg-light border mono">{result.durationMs} ms</span>
+          <span>
+            {isSuccess
+              ? successText || 'Request succeeded.'
+              : result.errorMessage || 'Request failed.'}
+          </span>
+        </div>
+        {result.data !== null && result.data !== undefined && result.data !== '' && (
+          <button
+            type="button"
+            className="btn btn-link btn-sm p-0 text-decoration-none"
+            onClick={() => setShowRaw((v) => !v)}
+          >
+            {showRaw ? 'Hide details' : 'Show raw JSON'}
+          </button>
+        )}
+      </div>
+      {showRaw && (
+        <pre className="response-pre mono mt-2">
+          {typeof result.data === 'string'
+            ? result.data
+            : JSON.stringify(result.data, null, 2)}
+        </pre>
+      )}
+    </div>
+  );
 }
 
 function App() {
-  // Authentication state
-  const [email, setEmail] = useState('');
-  const [password, setPassword] = useState('');
-  const [user, setUser] = useState(null);
+  const [activeTab, setActiveTab] = useState('auth');
+
+  // Shared auth state (tokens stay in memory inside api.js)
   const [tokens, setTokens] = useState(getAuthTokens());
-  const [authLoading, setAuthLoading] = useState(false);
-  const [authMessage, setAuthMessage] = useState(null);
+  const [user, setUser] = useState(null);
 
-  // Active microservice tab & request builder state
-  const [activeServiceKey, setActiveServiceKey] = useState('auth');
-  const [selectedEndpointLabel, setSelectedEndpointLabel] = useState(
-    SERVICES.auth.endpoints[0].label
-  );
-  const [method, setMethod] = useState(SERVICES.auth.endpoints[0].method);
-  const [endpointPath, setEndpointPath] = useState(SERVICES.auth.endpoints[0].path);
-  const [requestBody, setRequestBody] = useState(SERVICES.auth.endpoints[0].body);
-  const [attachToken, setAttachToken] = useState(SERVICES.auth.endpoints[0].authRequired);
-  const [bodyError, setBodyError] = useState('');
+  // --- Health Status State ---
+  const [health, setHealth] = useState({
+    auth: { state: 'checking', detail: '' },
+    notification: { state: 'checking', detail: '' },
+    ledger: { state: 'checking', detail: '' },
+  });
 
-  // Response state
-  const [pending, setPending] = useState(false);
-  const [response, setResponse] = useState(null);
-  const [showHeaders, setShowHeaders] = useState(false);
+  // --- Auth Tab Forms ---
+  const [loginEmail, setLoginEmail] = useState('');
+  const [loginPassword, setLoginPassword] = useState('');
+  const [loginLoading, setLoginLoading] = useState(false);
+  const [loginResult, setLoginResult] = useState(null);
+
+  const [regName, setRegName] = useState('');
+  const [regEmail, setRegEmail] = useState('');
+  const [regPassword, setRegPassword] = useState('');
+  const [regLoading, setRegLoading] = useState(false);
+  const [regResult, setRegResult] = useState(null);
+
+  const [sessionLoading, setSessionLoading] = useState(false);
+  const [sessionResult, setSessionResult] = useState(null);
+
+  // --- Notifications Tab Forms ---
+  const [notifForm, setNotifForm] = useState({
+    referenceId: '',
+    recipientId: '',
+    channel: 'EMAIL',
+    eventType: 'PAYMENT_RECEIPT',
+    destination: '',
+    subject: '',
+    message: '',
+  });
+  const [sendNotifLoading, setSendNotifLoading] = useState(false);
+  const [sendNotifResult, setSendNotifResult] = useState(null);
+
+  const [relayLoading, setRelayLoading] = useState(false);
+  const [relayResult, setRelayResult] = useState(null);
+
+  const [recipientLookup, setRecipientLookup] = useState('');
+  const [notifIdLookup, setNotifIdLookup] = useState('');
+  const [notifLookupLoading, setNotifLookupLoading] = useState(false);
+  const [notifLookupResult, setNotifLookupResult] = useState(null);
+
+  // --- Accounts & Ledger Tab Forms ---
+  const [accountForm, setAccountForm] = useState({
+    customerId: '',
+    accountType: 'CHECKING',
+    currency: 'USD',
+    initialDeposit: '100.00',
+  });
+  const [createAcctLoading, setCreateAcctLoading] = useState(false);
+  const [createAcctResult, setCreateAcctResult] = useState(null);
+
+  const [balanceAccountId, setBalanceAccountId] = useState('');
+  const [balanceLoading, setBalanceLoading] = useState(false);
+  const [balanceResult, setBalanceResult] = useState(null);
+
+  const [postingForm, setPostingForm] = useState({
+    referenceId: '',
+    debitAccountId: '',
+    creditAccountId: '',
+    amount: '10.00',
+    currency: 'USD',
+    description: '',
+  });
+  const [createPostingLoading, setCreatePostingLoading] = useState(false);
+  const [createPostingResult, setCreatePostingResult] = useState(null);
+
+  const [postingIdLookup, setPostingIdLookup] = useState('');
+  const [postingLookupLoading, setPostingLookupLoading] = useState(false);
+  const [postingLookupResult, setPostingLookupResult] = useState(null);
+
+  async function checkAllHealth() {
+    const services = ['auth', 'notification', 'ledger'];
+    setHealth({
+      auth: { state: 'checking', detail: '' },
+      notification: { state: 'checking', detail: '' },
+      ledger: { state: 'checking', detail: '' },
+    });
+
+    await Promise.all(
+      services.map(async (serviceKey) => {
+        const result = await sendApiRequest({
+          serviceKey,
+          method: 'GET',
+          path: '/actuator/health',
+          attachToken: false,
+          allowAutoRefresh: false,
+        });
+        const serverStatus = result.data?.status;
+        const isLive = result.ok && (!serverStatus || serverStatus === 'UP');
+        setHealth((prev) => ({
+          ...prev,
+          [serviceKey]: {
+            state: isLive ? 'live' : 'down',
+            detail: isLive
+              ? `${result.durationMs} ms`
+              : serverStatus || `HTTP ${result.status || 'ERR'}`,
+          },
+        }));
+      })
+    );
+  }
+
+  useEffect(() => {
+    checkAllHealth();
+  }, []);
 
   useEffect(() => {
     return subscribeTokenChanges((nextTokens) => {
@@ -68,541 +185,1339 @@ function App() {
     });
   }, []);
 
-  const activeService = SERVICES[activeServiceKey];
   const isAuthenticated = Boolean(tokens.accessToken);
 
-  function selectService(serviceKey) {
-    setActiveServiceKey(serviceKey);
-    const first = SERVICES[serviceKey].endpoints[0];
-    applyEndpointPreset(first, tokens.refreshToken);
-  }
-
-  function applyEndpointPreset(endpoint, currentRefreshToken = tokens.refreshToken) {
-    setSelectedEndpointLabel(endpoint.label);
-    setMethod(endpoint.method);
-    setEndpointPath(endpoint.path);
-    setAttachToken(endpoint.authRequired);
-    setBodyError('');
-
-    // Auto-fill current refresh token for refresh-token and logout presets
-    if (
-      endpoint.path === '/api/v1/auth/refresh-token' ||
-      endpoint.path === '/api/v1/auth/logout'
-    ) {
-      setRequestBody(
-        JSON.stringify({ refreshToken: currentRefreshToken || '' }, null, 2)
-      );
-    } else {
-      setRequestBody(endpoint.body || '');
-    }
-  }
-
+  // --- Auth Handlers ---
   async function handleLogin(e) {
     e.preventDefault();
-    setAuthLoading(true);
-    setAuthMessage(null);
-    setPending(true);
-
-    const result = await loginUser(email.trim(), password);
-    setPending(false);
-    setAuthLoading(false);
-    setResponse(result);
+    setLoginLoading(true);
+    setLoginResult(null);
+    const result = await loginUser(loginEmail.trim(), loginPassword);
+    setLoginLoading(false);
+    setLoginResult(result);
 
     if (result.ok && result.data?.accessToken) {
       setUser({
-        email: result.data.email || email.trim(),
+        userId: result.data.userId,
+        email: result.data.email || loginEmail.trim(),
         fullName: result.data.fullName || '',
         role: result.data.role || '',
-        userId: result.data.userId || '',
       });
-      setPassword('');
-      setAuthMessage({
-        type: 'success',
-        text: `Logged in as ${result.data.email || email.trim()}.`,
-      });
-    } else {
-      setAuthMessage({
-        type: 'danger',
-        text: result.errorMessage || `Login failed (HTTP ${result.status}).`,
-      });
+      setLoginPassword('');
+    }
+  }
+
+  async function handleRegister(e) {
+    e.preventDefault();
+    setRegLoading(true);
+    setRegResult(null);
+    const result = await sendApiRequest({
+      serviceKey: 'auth',
+      method: 'POST',
+      path: '/api/v1/auth/register',
+      body: {
+        fullName: regName.trim(),
+        email: regEmail.trim(),
+        password: regPassword,
+      },
+      attachToken: false,
+      allowAutoRefresh: false,
+    });
+    setRegLoading(false);
+    setRegResult(result);
+    if (result.ok) {
+      setLoginEmail(regEmail.trim());
+      setRegPassword('');
     }
   }
 
   async function handleRefresh() {
-    setAuthLoading(true);
-    setAuthMessage(null);
-    setPending(true);
-
+    setSessionLoading(true);
+    setSessionResult(null);
     const result = await refreshAccessToken();
-    setPending(false);
-    setAuthLoading(false);
-    setResponse(result);
-
+    setSessionLoading(false);
+    setSessionResult(result);
     if (result.ok && result.data?.accessToken) {
       setUser({
-        email: result.data.email || user?.email || '',
+        userId: result.data.userId || user?.userId,
+        email: result.data.email || user?.email,
         fullName: result.data.fullName || user?.fullName || '',
         role: result.data.role || user?.role || '',
-        userId: result.data.userId || user?.userId || '',
-      });
-      setAuthMessage({
-        type: 'success',
-        text: 'Access token refreshed.',
-      });
-    } else {
-      setAuthMessage({
-        type: 'danger',
-        text: result.errorMessage || `Token refresh failed (HTTP ${result.status}).`,
       });
     }
   }
 
   async function handleLogout() {
-    setAuthLoading(true);
-    setAuthMessage(null);
-    setPending(true);
-
+    setSessionLoading(true);
+    setSessionResult(null);
     const result = await logoutUser();
-    setPending(false);
-    setAuthLoading(false);
+    setSessionLoading(false);
     setUser(null);
-
     if (result) {
-      setResponse(result);
-    }
-
-    if (!result || result.ok) {
-      setAuthMessage({
-        type: 'secondary',
-        text: 'Logged out and cleared in-memory tokens.',
-      });
-    } else {
-      setAuthMessage({
-        type: 'warning',
-        text: `Local tokens cleared, but backend logout returned HTTP ${result.status}: ${result.errorMessage}`,
-      });
+      setSessionResult(result);
     }
   }
 
-  function handleFormatBody() {
-    if (!requestBody.trim()) {
-      setBodyError('');
-      return;
-    }
-    try {
-      const parsed = JSON.parse(requestBody);
-      setRequestBody(JSON.stringify(parsed, null, 2));
-      setBodyError('');
-    } catch (err) {
-      setBodyError(`Invalid JSON: ${err.message}`);
-    }
-  }
-
-  async function handleSendRequest(e) {
+  // --- Notification Handlers ---
+  async function handleSendNotification(e) {
     e.preventDefault();
-    setBodyError('');
+    setSendNotifLoading(true);
+    setSendNotifResult(null);
 
-    let parsedBody = null;
-    const methodAllowsBody = ['POST', 'PUT', 'PATCH', 'DELETE'].includes(method);
-    if (methodAllowsBody && requestBody.trim()) {
-      try {
-        parsedBody = JSON.parse(requestBody);
-      } catch (err) {
-        setBodyError(`Invalid JSON body: ${err.message}`);
-        return;
-      }
-    }
+    const payload = {
+      referenceId: notifForm.referenceId.trim(),
+      recipientId: notifForm.recipientId.trim(),
+      channel: notifForm.channel,
+      eventType: notifForm.eventType,
+      destination: notifForm.destination.trim(),
+      subject: notifForm.subject.trim() || null,
+      message: notifForm.message.trim(),
+    };
 
-    setPending(true);
     const result = await sendApiRequest({
-      serviceKey: activeServiceKey,
-      method,
-      path: endpointPath.trim(),
-      body: parsedBody,
-      attachToken,
+      serviceKey: 'notification',
+      method: 'POST',
+      path: '/api/v1/notifications/send',
+      body: payload,
+      attachToken: true,
     });
-    setPending(false);
-    setResponse(result);
-
-    // Keep auth bar in sync if the user called login/logout/refresh from the tester
-    if (
-      activeServiceKey === 'auth' &&
-      endpointPath.includes('/api/v1/auth/login') &&
-      result.ok &&
-      result.data?.accessToken
-    ) {
-      setUser({
-        email: result.data.email || '',
-        fullName: result.data.fullName || '',
-        role: result.data.role || '',
-        userId: result.data.userId || '',
-      });
+    setSendNotifLoading(false);
+    setSendNotifResult(result);
+    if (result.ok && result.data?.recipientId) {
+      setRecipientLookup(result.data.recipientId);
+      setNotifIdLookup(result.data.notificationId || '');
     }
   }
 
-  const headerEntries = response?.headers ? Object.entries(response.headers) : [];
+  async function handleRelayOutbox() {
+    setRelayLoading(true);
+    setRelayResult(null);
+    const result = await sendApiRequest({
+      serviceKey: 'notification',
+      method: 'POST',
+      path: '/api/v1/outbox/relay',
+      attachToken: true,
+    });
+    setRelayLoading(false);
+    setRelayResult(result);
+  }
+
+  async function handleLookupByRecipient(e) {
+    e.preventDefault();
+    const id = recipientLookup.trim();
+    if (!id) return;
+    setNotifLookupLoading(true);
+    const result = await sendApiRequest({
+      serviceKey: 'notification',
+      method: 'GET',
+      path: `/api/v1/notifications/recipient/${encodeURIComponent(id)}`,
+      attachToken: true,
+    });
+    setNotifLookupLoading(false);
+    setNotifLookupResult(result);
+  }
+
+  async function handleLookupByNotifId(e) {
+    e.preventDefault();
+    const id = notifIdLookup.trim();
+    if (!id) return;
+    setNotifLookupLoading(true);
+    const result = await sendApiRequest({
+      serviceKey: 'notification',
+      method: 'GET',
+      path: `/api/v1/notifications/${encodeURIComponent(id)}`,
+      attachToken: true,
+    });
+    setNotifLookupLoading(false);
+    setNotifLookupResult(result);
+  }
+
+  // --- Accounts & Ledger Handlers ---
+  async function handleCreateAccount(e) {
+    e.preventDefault();
+    setCreateAcctLoading(true);
+    setCreateAcctResult(null);
+
+    const result = await sendApiRequest({
+      serviceKey: 'ledger',
+      method: 'POST',
+      path: '/api/v1/accounts',
+      body: {
+        customerId: accountForm.customerId.trim(),
+        accountType: accountForm.accountType,
+        currency: accountForm.currency.trim().toUpperCase(),
+        initialDeposit: Number(accountForm.initialDeposit),
+      },
+      attachToken: true,
+    });
+    setCreateAcctLoading(false);
+    setCreateAcctResult(result);
+    if (result.ok && result.data?.accountId) {
+      setBalanceAccountId(result.data.accountId);
+    }
+  }
+
+  async function handleCheckBalance(e) {
+    e.preventDefault();
+    const id = balanceAccountId.trim();
+    if (!id) return;
+    setBalanceLoading(true);
+    const result = await sendApiRequest({
+      serviceKey: 'ledger',
+      method: 'GET',
+      path: `/api/v1/accounts/${encodeURIComponent(id)}/balance`,
+      attachToken: true,
+    });
+    setBalanceLoading(false);
+    setBalanceResult(result);
+  }
+
+  async function handleCreatePosting(e) {
+    e.preventDefault();
+    setCreatePostingLoading(true);
+    setCreatePostingResult(null);
+
+    const result = await sendApiRequest({
+      serviceKey: 'ledger',
+      method: 'POST',
+      path: '/api/v1/ledger/postings',
+      body: {
+        referenceId: postingForm.referenceId.trim(),
+        debitAccountId: postingForm.debitAccountId.trim(),
+        creditAccountId: postingForm.creditAccountId.trim(),
+        amount: Number(postingForm.amount),
+        currency: postingForm.currency.trim().toUpperCase(),
+        description: postingForm.description.trim() || null,
+      },
+      attachToken: true,
+    });
+    setCreatePostingLoading(false);
+    setCreatePostingResult(result);
+    if (result.ok && result.data?.postingId) {
+      setPostingIdLookup(result.data.postingId);
+    }
+  }
+
+  async function handleLookupPosting(e) {
+    e.preventDefault();
+    const id = postingIdLookup.trim();
+    if (!id) return;
+    setPostingLookupLoading(true);
+    const result = await sendApiRequest({
+      serviceKey: 'ledger',
+      method: 'GET',
+      path: `/api/v1/ledger/postings/${encodeURIComponent(id)}`,
+      attachToken: true,
+    });
+    setPostingLookupLoading(false);
+    setPostingLookupResult(result);
+  }
+
+  // Normalize notification lookup response into a table array
+  const notificationRows =
+    notifLookupResult?.ok && notifLookupResult.data
+      ? Array.isArray(notifLookupResult.data)
+        ? notifLookupResult.data
+        : [notifLookupResult.data]
+      : [];
 
   return (
     <div className="min-vh-100 pb-5">
       {/* Header */}
       <header className="app-header py-3 mb-4">
-        <div className="container-xl d-flex flex-wrap align-items-center justify-content-between gap-2">
+        <div className="container d-flex flex-wrap align-items-center justify-content-between gap-2">
           <div>
-            <h1 className="h4 mb-0 fw-semibold">ApexMicro API Testing UI</h1>
+            <h1 className="h4 mb-0 fw-semibold">ApexMicro</h1>
             <div className="small text-secondary">
-              Lightweight REST client for Auth (8081), Notification (8082), and Account Ledger (8083)
+              Simple portal to enter and view data across your services
             </div>
           </div>
-          <div className="d-flex align-items-center gap-2">
+
+          <div className="d-flex flex-wrap align-items-center gap-2">
             <span
               className={`badge ${
                 isAuthenticated ? 'text-bg-success' : 'text-bg-secondary'
               }`}
             >
-              {isAuthenticated ? 'Authenticated' : 'Not Authenticated'}
+              {isAuthenticated ? 'Signed in' : 'Not signed in'}
             </span>
             {user?.email && (
-              <span className="small fw-medium text-dark">
+              <span className="small text-dark">
                 {user.fullName ? `${user.fullName} (${user.email})` : user.email}
               </span>
+            )}
+            {isAuthenticated && (
+              <button
+                type="button"
+                className="btn btn-outline-danger btn-sm"
+                onClick={handleLogout}
+                disabled={sessionLoading}
+              >
+                Logout
+              </button>
             )}
           </div>
         </div>
       </header>
 
-      <main className="container-xl">
-        {/* A. Authentication Section */}
-        <section className="card shadow-sm mb-4">
-          <div className="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-            <span className="fw-semibold">Authentication</span>
-            <span className="small text-secondary">
-              Tokens are stored in memory only (not <code className="mono">localStorage</code>)
-            </span>
-          </div>
-          <div className="card-body">
-            <form onSubmit={handleLogin} className="row g-2 align-items-end">
-              <div className="col-md-4">
-                <label htmlFor="auth-email" className="form-label small mb-1">
-                  Email
-                </label>
-                <input
-                  id="auth-email"
-                  type="email"
-                  className="form-control form-control-sm"
-                  placeholder="user@example.com"
-                  value={email}
-                  onChange={(e) => setEmail(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="col-md-3">
-                <label htmlFor="auth-password" className="form-label small mb-1">
-                  Password
-                </label>
-                <input
-                  id="auth-password"
-                  type="password"
-                  className="form-control form-control-sm"
-                  placeholder="Enter password"
-                  value={password}
-                  onChange={(e) => setPassword(e.target.value)}
-                  required
-                />
-              </div>
-              <div className="col-md-5 d-flex flex-wrap gap-2">
-                <button
-                  type="submit"
-                  className="btn btn-primary btn-sm"
-                  disabled={authLoading}
-                >
-                  {authLoading ? 'Working...' : 'Login'}
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline-secondary btn-sm"
-                  onClick={handleRefresh}
-                  disabled={authLoading || !tokens.refreshToken}
-                >
-                  Refresh Token
-                </button>
-                <button
-                  type="button"
-                  className="btn btn-outline-danger btn-sm"
-                  onClick={handleLogout}
-                  disabled={authLoading || !isAuthenticated}
-                >
-                  Logout
-                </button>
-              </div>
-            </form>
+      <main className="container">
+        {/* Service Health Bar */}
+        <div className="card shadow-sm mb-3">
+          <div className="card-body py-2 px-3 d-flex flex-wrap align-items-center justify-content-between gap-2">
+            <div className="d-flex flex-wrap align-items-center gap-3 small">
+              {[
+                { key: 'auth', label: 'Auth (8081)' },
+                { key: 'notification', label: 'Notifications (8082)' },
+                { key: 'ledger', label: 'Ledger (8083)' },
+              ].map((svc) => {
+                const info = health[svc.key];
+                const dotClass =
+                  info.state === 'live'
+                    ? 'health-dot-live'
+                    : info.state === 'down'
+                      ? 'health-dot-down'
+                      : 'health-dot-checking';
+                const label =
+                  info.state === 'live'
+                    ? 'LIVE'
+                    : info.state === 'down'
+                      ? 'DOWN'
+                      : 'Checking...';
+                const textClass =
+                  info.state === 'live'
+                    ? 'text-success'
+                    : info.state === 'down'
+                      ? 'text-danger'
+                      : 'text-secondary';
 
-            {authMessage && (
-              <div className={`alert alert-${authMessage.type} py-2 px-3 small mt-3 mb-0`}>
-                {authMessage.text}
-              </div>
-            )}
-
-            {isAuthenticated && (
-              <div className="small text-secondary mt-3 d-flex flex-wrap gap-3">
-                <span>
-                  <strong>User:</strong> {user?.email || 'Unknown'}
-                </span>
-                {user?.role && (
-                  <span>
-                    <strong>Role:</strong> {user.role}
+                return (
+                  <span key={svc.key} className="d-inline-flex align-items-center gap-2">
+                    <span className={`health-dot ${dotClass}`} />
+                    <span className="fw-medium">{svc.label}</span>
+                    <span className={`fw-semibold ${textClass}`}>{label}</span>
+                    {info.detail && (
+                      <span className="text-secondary mono" style={{ fontSize: '0.75rem' }}>
+                        ({info.detail})
+                      </span>
+                    )}
                   </span>
-                )}
-                <span>
-                  <strong>Token type:</strong> {tokens.tokenType}
-                </span>
-                {tokens.expiresIn != null && (
-                  <span>
-                    <strong>Expires in:</strong> {tokens.expiresIn}s
-                  </span>
-                )}
-              </div>
-            )}
+                );
+              })}
+            </div>
+            <button
+              type="button"
+              className="btn btn-outline-secondary btn-sm py-0 px-2"
+              onClick={checkAllHealth}
+            >
+              Check Health
+            </button>
           </div>
-        </section>
+        </div>
 
-        {/* B. Microservice Tabs */}
-        <ul className="nav nav-tabs mb-3">
-          {Object.values(SERVICES).map((svc) => (
-            <li className="nav-item" key={svc.key}>
-              <button
-                type="button"
-                className={`nav-link ${activeServiceKey === svc.key ? 'active fw-semibold' : ''}`}
-                onClick={() => selectService(svc.key)}
-              >
-                {svc.name} <span className="text-secondary small">({svc.port})</span>
-              </button>
-            </li>
-          ))}
+        {/* Simple Navigation Tabs */}
+        <ul className="nav nav-pills mb-4 gap-2">
+          <li className="nav-item">
+            <button
+              type="button"
+              className={`nav-link ${activeTab === 'auth' ? 'active' : 'bg-white border'}`}
+              onClick={() => setActiveTab('auth')}
+            >
+              1. Auth
+            </button>
+          </li>
+          <li className="nav-item">
+            <button
+              type="button"
+              className={`nav-link ${
+                activeTab === 'notifications' ? 'active' : 'bg-white border'
+              }`}
+              onClick={() => setActiveTab('notifications')}
+            >
+              2. Notifications
+            </button>
+          </li>
+          <li className="nav-item">
+            <button
+              type="button"
+              className={`nav-link ${activeTab === 'ledger' ? 'active' : 'bg-white border'}`}
+              onClick={() => setActiveTab('ledger')}
+            >
+              3. Accounts &amp; Ledger
+            </button>
+          </li>
         </ul>
 
-        <div className="row g-3">
-          {/* Endpoint Preset List */}
-          <div className="col-lg-4">
-            <div className="card shadow-sm h-100">
-              <div className="card-header bg-white fw-semibold d-flex justify-content-between align-items-center">
-                <span>{activeService.name} Endpoints</span>
-                <span className="badge text-bg-light border mono">:{activeService.port}</span>
+        {/* ================= AUTH TAB ================= */}
+        {activeTab === 'auth' && (
+          <div className="row g-4">
+            {/* Login */}
+            <div className="col-md-6">
+              <div className="card shadow-sm h-100">
+                <div className="card-header bg-white fw-semibold">Sign In</div>
+                <div className="card-body">
+                  <form onSubmit={handleLogin} className="d-flex flex-column gap-3">
+                    <div>
+                      <label htmlFor="login-email" className="form-label small mb-1">
+                        Email
+                      </label>
+                      <input
+                        id="login-email"
+                        type="email"
+                        className="form-control"
+                        placeholder="user@example.com"
+                        value={loginEmail}
+                        onChange={(e) => setLoginEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="login-password" className="form-label small mb-1">
+                        Password
+                      </label>
+                      <input
+                        id="login-password"
+                        type="password"
+                        className="form-control"
+                        placeholder="Enter password"
+                        value={loginPassword}
+                        onChange={(e) => setLoginPassword(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <button
+                        type="submit"
+                        className="btn btn-primary"
+                        disabled={loginLoading}
+                      >
+                        {loginLoading ? 'Signing in...' : 'Sign In'}
+                      </button>
+                    </div>
+                  </form>
+                  <StatusAlert
+                    result={loginResult}
+                    successText="Signed in successfully. Tokens kept in memory only."
+                  />
+                </div>
               </div>
-              <div className="card-body d-flex flex-column gap-2">
-                {activeService.endpoints.map((ep) => {
-                  const isActive =
-                    selectedEndpointLabel === ep.label && endpointPath === ep.path;
-                  return (
-                    <button
-                      type="button"
-                      key={`${ep.method}-${ep.path}`}
-                      className={`endpoint-item rounded p-2 ${isActive ? 'active' : ''}`}
-                      onClick={() => applyEndpointPreset(ep)}
-                    >
-                      <div className="d-flex align-items-center gap-2 mb-1">
-                        <span className={`method-badge method-${ep.method}`}>
-                          {ep.method}
-                        </span>
-                        <span className="small fw-semibold text-dark">{ep.label}</span>
-                      </div>
-                      <div className="mono text-secondary" style={{ fontSize: '0.75rem' }}>
-                        {ep.path}
-                      </div>
-                    </button>
-                  );
-                })}
+            </div>
 
-                <div className="alert alert-light border small text-secondary mt-2 mb-0">
-                  <strong>Note:</strong> {activeService.note}
+            {/* Register */}
+            <div className="col-md-6">
+              <div className="card shadow-sm h-100">
+                <div className="card-header bg-white fw-semibold">Create User Account</div>
+                <div className="card-body">
+                  <form onSubmit={handleRegister} className="d-flex flex-column gap-3">
+                    <div>
+                      <label htmlFor="reg-name" className="form-label small mb-1">
+                        Full Name
+                      </label>
+                      <input
+                        id="reg-name"
+                        type="text"
+                        className="form-control"
+                        placeholder="Jane Doe"
+                        maxLength={150}
+                        value={regName}
+                        onChange={(e) => setRegName(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="reg-email" className="form-label small mb-1">
+                        Email
+                      </label>
+                      <input
+                        id="reg-email"
+                        type="email"
+                        className="form-control"
+                        placeholder="jane@example.com"
+                        value={regEmail}
+                        onChange={(e) => setRegEmail(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <label htmlFor="reg-password" className="form-label small mb-1">
+                        Password (8–100 characters)
+                      </label>
+                      <input
+                        id="reg-password"
+                        type="password"
+                        className="form-control"
+                        placeholder="Minimum 8 characters"
+                        minLength={8}
+                        maxLength={100}
+                        value={regPassword}
+                        onChange={(e) => setRegPassword(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div>
+                      <button
+                        type="submit"
+                        className="btn btn-outline-primary"
+                        disabled={regLoading}
+                      >
+                        {regLoading ? 'Creating...' : 'Register'}
+                      </button>
+                    </div>
+                  </form>
+                  <StatusAlert
+                    result={regResult}
+                    successText="User created in the database."
+                  />
+                  {regResult?.ok && regResult.data && (
+                    <div className="table-responsive mt-3">
+                      <table className="table table-sm table-bordered mb-0 small">
+                        <tbody>
+                          <tr>
+                            <th className="table-light w-25">User ID</th>
+                            <td className="mono">{regResult.data.userId}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Name</th>
+                            <td>{regResult.data.fullName}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Email</th>
+                            <td>{regResult.data.email}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Role</th>
+                            <td>{regResult.data.role}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Created</th>
+                            <td>{formatDate(regResult.data.createdAt)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Active Session */}
+            <div className="col-12">
+              <div className="card shadow-sm">
+                <div className="card-header bg-white fw-semibold">Current Session</div>
+                <div className="card-body">
+                  {isAuthenticated ? (
+                    <div className="d-flex flex-wrap align-items-center justify-content-between gap-3">
+                      <div className="small">
+                        <div>
+                          <strong>Name:</strong> {user?.fullName || '-'}
+                        </div>
+                        <div>
+                          <strong>Email:</strong> {user?.email || '-'}
+                        </div>
+                        <div>
+                          <strong>Role:</strong> {user?.role || '-'}
+                        </div>
+                        <div>
+                          <strong>User ID:</strong>{' '}
+                          <span className="mono">{user?.userId || '-'}</span>
+                        </div>
+                      </div>
+                      <div className="d-flex gap-2">
+                        <button
+                          type="button"
+                          className="btn btn-outline-secondary btn-sm"
+                          onClick={handleRefresh}
+                          disabled={sessionLoading || !tokens.refreshToken}
+                        >
+                          Refresh Token
+                        </button>
+                        <button
+                          type="button"
+                          className="btn btn-outline-danger btn-sm"
+                          onClick={handleLogout}
+                          disabled={sessionLoading}
+                        >
+                          Logout
+                        </button>
+                      </div>
+                    </div>
+                  ) : (
+                    <div className="small text-secondary">
+                      Not signed in. Sign in above to attach a JWT Bearer token to requests.
+                      <br />
+                      Note: The Auth Service does not currently have a GET endpoint to list
+                      stored users.
+                    </div>
+                  )}
+                  <StatusAlert result={sessionResult} successText="Session updated." />
                 </div>
               </div>
             </div>
           </div>
+        )}
 
-          {/* C. API Request Interface & D. API Response Section */}
-          <div className="col-lg-8 d-flex flex-column gap-3">
-            {/* Request Builder */}
-            <section className="card shadow-sm">
-              <div className="card-header bg-white fw-semibold">API Request</div>
-              <div className="card-body">
-                <form onSubmit={handleSendRequest}>
-                  <div className="row g-2 mb-3">
-                    <div className="col-sm-3 col-md-2">
-                      <select
-                        className="form-select form-select-sm mono fw-semibold"
-                        value={method}
-                        onChange={(e) => setMethod(e.target.value)}
-                        aria-label="HTTP method"
-                      >
-                        {HTTP_METHODS.map((m) => (
-                          <option key={m} value={m}>
-                            {m}
-                          </option>
-                        ))}
-                      </select>
-                    </div>
-                    <div className="col-sm-9 col-md-8">
+        {/* ================= NOTIFICATIONS TAB ================= */}
+        {activeTab === 'notifications' && (
+          <div className="row g-4">
+            {/* Send Notification */}
+            <div className="col-lg-6">
+              <div className="card shadow-sm h-100">
+                <div className="card-header bg-white fw-semibold">Send Notification</div>
+                <div className="card-body">
+                  <form
+                    onSubmit={handleSendNotification}
+                    className="row g-3"
+                  >
+                    <div className="col-sm-6">
+                      <label htmlFor="notif-ref" className="form-label small mb-1">
+                        Reference ID *
+                      </label>
                       <input
+                        id="notif-ref"
                         type="text"
-                        className="form-control form-control-sm mono"
-                        value={endpointPath}
-                        onChange={(e) => setEndpointPath(e.target.value)}
-                        placeholder="/api/v1/..."
-                        aria-label="API endpoint path"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. ref-1001"
+                        maxLength={64}
+                        value={notifForm.referenceId}
+                        onChange={(e) =>
+                          setNotifForm({ ...notifForm, referenceId: e.target.value })
+                        }
                         required
                       />
                     </div>
-                    <div className="col-md-2 d-grid">
+                    <div className="col-sm-6">
+                      <label htmlFor="notif-recipient" className="form-label small mb-1">
+                        Recipient ID *
+                      </label>
+                      <input
+                        id="notif-recipient"
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. cust-1001"
+                        maxLength={64}
+                        value={notifForm.recipientId}
+                        onChange={(e) =>
+                          setNotifForm({ ...notifForm, recipientId: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label htmlFor="notif-channel" className="form-label small mb-1">
+                        Channel *
+                      </label>
+                      <select
+                        id="notif-channel"
+                        className="form-select form-select-sm"
+                        value={notifForm.channel}
+                        onChange={(e) =>
+                          setNotifForm({ ...notifForm, channel: e.target.value })
+                        }
+                      >
+                        <option value="EMAIL">EMAIL</option>
+                        <option value="SMS">SMS</option>
+                        <option value="WEBHOOK">WEBHOOK</option>
+                      </select>
+                    </div>
+                    <div className="col-sm-6">
+                      <label htmlFor="notif-event" className="form-label small mb-1">
+                        Event Type *
+                      </label>
+                      <select
+                        id="notif-event"
+                        className="form-select form-select-sm"
+                        value={notifForm.eventType}
+                        onChange={(e) =>
+                          setNotifForm({ ...notifForm, eventType: e.target.value })
+                        }
+                      >
+                        <option value="PAYMENT_RECEIPT">PAYMENT_RECEIPT</option>
+                        <option value="LOAN_DECISION">LOAN_DECISION</option>
+                      </select>
+                    </div>
+                    <div className="col-12">
+                      <label htmlFor="notif-dest" className="form-label small mb-1">
+                        Destination * (email, phone, or URL)
+                      </label>
+                      <input
+                        id="notif-dest"
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. user@example.com"
+                        maxLength={255}
+                        value={notifForm.destination}
+                        onChange={(e) =>
+                          setNotifForm({ ...notifForm, destination: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-12">
+                      <label htmlFor="notif-subject" className="form-label small mb-1">
+                        Subject (optional)
+                      </label>
+                      <input
+                        id="notif-subject"
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. Payment Received"
+                        maxLength={255}
+                        value={notifForm.subject}
+                        onChange={(e) =>
+                          setNotifForm({ ...notifForm, subject: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="col-12">
+                      <label htmlFor="notif-msg" className="form-label small mb-1">
+                        Message *
+                      </label>
+                      <textarea
+                        id="notif-msg"
+                        className="form-control form-control-sm"
+                        rows={3}
+                        placeholder="Enter notification message..."
+                        value={notifForm.message}
+                        onChange={(e) =>
+                          setNotifForm({ ...notifForm, message: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-12">
                       <button
                         type="submit"
                         className="btn btn-primary btn-sm"
-                        disabled={pending}
+                        disabled={sendNotifLoading}
                       >
-                        {pending ? 'Sending...' : 'Send'}
+                        {sendNotifLoading ? 'Sending...' : 'Send Notification'}
                       </button>
                     </div>
-                  </div>
+                  </form>
 
-                  <div className="d-flex flex-wrap justify-content-between align-items-center mb-2 gap-2">
-                    <div className="form-check">
-                      <input
-                        id="attach-token"
-                        type="checkbox"
-                        className="form-check-input"
-                        checked={attachToken}
-                        onChange={(e) => setAttachToken(e.target.checked)}
-                      />
-                      <label htmlFor="attach-token" className="form-check-label small">
-                        Attach Bearer access token{' '}
-                        {attachToken && !isAuthenticated && (
-                          <span className="text-warning">(not logged in)</span>
-                        )}
-                      </label>
-                    </div>
-                    <span className="small text-secondary mono">
-                      Proxy: {activeService.basePath} → :{activeService.port}
-                    </span>
-                  </div>
+                  <StatusAlert
+                    result={sendNotifResult}
+                    successText="Notification saved and dispatched."
+                  />
 
-                  {['POST', 'PUT', 'PATCH', 'DELETE'].includes(method) && (
-                    <div>
-                      <div className="d-flex justify-content-between align-items-center mb-1">
-                        <label htmlFor="json-body" className="form-label small mb-0 fw-medium">
-                          JSON Request Body
-                        </label>
-                        <button
-                          type="button"
-                          className="btn btn-link btn-sm p-0 text-decoration-none"
-                          onClick={handleFormatBody}
-                        >
-                          Format JSON
-                        </button>
+                  {sendNotifResult?.ok && sendNotifResult.data && (
+                    <div className="small mt-3 p-2 bg-light border rounded">
+                      <div>
+                        <strong>Notification ID:</strong>{' '}
+                        <span className="mono">{sendNotifResult.data.notificationId}</span>
                       </div>
-                      <textarea
-                        id="json-body"
-                        className="form-control mono body-editor"
-                        rows={7}
-                        value={requestBody}
-                        onChange={(e) => setRequestBody(e.target.value)}
-                        placeholder='{ "key": "value" }'
-                      />
-                      {bodyError && (
-                        <div className="text-danger small mt-1">{bodyError}</div>
-                      )}
+                      <div>
+                        <strong>Status:</strong> {sendNotifResult.data.status}
+                      </div>
                     </div>
-                  )}
-                </form>
-              </div>
-            </section>
-
-            {/* Response Viewer */}
-            <section className="card shadow-sm">
-              <div className="card-header bg-white d-flex flex-wrap justify-content-between align-items-center gap-2">
-                <div className="d-flex align-items-center gap-2">
-                  <span className="fw-semibold">API Response</span>
-                  {pending && (
-                    <span className="d-inline-flex align-items-center gap-1 small text-warning">
-                      <span className="status-dot status-dot-pending" />
-                      Pending...
-                    </span>
-                  )}
-                  {!pending && response && (
-                    <span className="d-inline-flex align-items-center gap-1 small">
-                      <span
-                        className={`status-dot ${
-                          response.ok ? 'status-dot-success' : 'status-dot-error'
-                        }`}
-                      />
-                      {response.ok ? 'Success' : 'Failed'}
-                    </span>
                   )}
                 </div>
+              </div>
+            </div>
 
-                {!pending && response && (
-                  <div className="d-flex align-items-center gap-2">
-                    <span className={`badge ${getStatusBadgeClass(response.status)}`}>
-                      {response.status || 'ERR'} {response.statusText}
-                    </span>
-                    <span className="badge text-bg-light border mono">
-                      {response.durationMs} ms
-                    </span>
-                  </div>
-                )}
+            {/* Outbox Relay */}
+            <div className="col-lg-6 d-flex flex-column gap-4">
+              <div className="card shadow-sm">
+                <div className="card-header bg-white fw-semibold">Relay Outbox Events</div>
+                <div className="card-body">
+                  <p className="small text-secondary mb-3">
+                    Trigger processing of any unpublished outbox events in the Notification
+                    Service.
+                  </p>
+                  <button
+                    type="button"
+                    className="btn btn-outline-primary btn-sm"
+                    onClick={handleRelayOutbox}
+                    disabled={relayLoading}
+                  >
+                    {relayLoading ? 'Relaying...' : 'Run Outbox Relay'}
+                  </button>
+                  <StatusAlert result={relayResult} successText="Outbox relay finished." />
+                  {relayResult?.ok && relayResult.data && (
+                    <div className="table-responsive mt-3">
+                      <table className="table table-sm table-bordered mb-0 small text-center">
+                        <thead className="table-light">
+                          <tr>
+                            <th>Found</th>
+                            <th>Processed</th>
+                            <th>Failed</th>
+                            <th>Relayed At</th>
+                          </tr>
+                        </thead>
+                        <tbody>
+                          <tr>
+                            <td>{relayResult.data.totalFound}</td>
+                            <td>{relayResult.data.processedCount}</td>
+                            <td>{relayResult.data.failedCount}</td>
+                            <td>{formatDate(relayResult.data.relayedAt)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
               </div>
 
-              <div className="card-body">
-                {pending && (
-                  <div className="text-center text-secondary py-4 small">
-                    Waiting for server response...
-                  </div>
-                )}
-
-                {!pending && !response && (
-                  <div className="text-center text-secondary py-4 small">
-                    Select an endpoint and click <strong>Send</strong> to inspect the real
-                    server response.
-                  </div>
-                )}
-
-                {!pending && response && (
-                  <>
-                    <div className="small text-secondary mono mb-2">
-                      {response.method} {response.url}
+              {/* Lookup Notifications */}
+              <div className="card shadow-sm flex-grow-1">
+                <div className="card-header bg-white fw-semibold">View Notifications</div>
+                <div className="card-body d-flex flex-column gap-3">
+                  <form onSubmit={handleLookupByRecipient} className="row g-2 align-items-end">
+                    <div className="col">
+                      <label htmlFor="lookup-recipient" className="form-label small mb-1">
+                        Find by Recipient ID
+                      </label>
+                      <input
+                        id="lookup-recipient"
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. cust-1001"
+                        value={recipientLookup}
+                        onChange={(e) => setRecipientLookup(e.target.value)}
+                        required
+                      />
                     </div>
+                    <div className="col-auto">
+                      <button
+                        type="submit"
+                        className="btn btn-outline-secondary btn-sm"
+                        disabled={notifLookupLoading}
+                      >
+                        Search
+                      </button>
+                    </div>
+                  </form>
 
-                    {response.errorMessage && (
-                      <div className="alert alert-danger py-2 px-3 small mb-3">
-                        <strong>Error:</strong> {response.errorMessage}
+                  <form onSubmit={handleLookupByNotifId} className="row g-2 align-items-end">
+                    <div className="col">
+                      <label htmlFor="lookup-nid" className="form-label small mb-1">
+                        Find by Notification ID (UUID)
+                      </label>
+                      <input
+                        id="lookup-nid"
+                        type="text"
+                        className="form-control form-control-sm mono"
+                        placeholder="UUID"
+                        value={notifIdLookup}
+                        onChange={(e) => setNotifIdLookup(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="col-auto">
+                      <button
+                        type="submit"
+                        className="btn btn-outline-secondary btn-sm"
+                        disabled={notifLookupLoading}
+                      >
+                        Search
+                      </button>
+                    </div>
+                  </form>
+
+                  <div className="small text-secondary">
+                    Note: No &ldquo;list all notifications&rdquo; endpoint exists in the backend.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Notification Results Table */}
+            {notifLookupResult && (
+              <div className="col-12">
+                <div className="card shadow-sm">
+                  <div className="card-header bg-white fw-semibold">
+                    Notification Results
+                  </div>
+                  <div className="card-body">
+                    <StatusAlert
+                      result={notifLookupResult}
+                      successText={`Found ${notificationRows.length} record(s).`}
+                    />
+                    {notifLookupResult.ok && notificationRows.length > 0 && (
+                      <div className="table-responsive mt-3">
+                        <table className="table table-sm table-bordered table-hover align-middle mb-0 small">
+                          <thead className="table-light">
+                            <tr>
+                              <th>Notification ID</th>
+                              <th>Recipient</th>
+                              <th>Channel</th>
+                              <th>Event</th>
+                              <th>Destination</th>
+                              <th>Message</th>
+                              <th>Status</th>
+                              <th>Dispatched</th>
+                            </tr>
+                          </thead>
+                          <tbody>
+                            {notificationRows.map((n) => (
+                              <tr key={n.notificationId}>
+                                <td className="mono">{n.notificationId}</td>
+                                <td>{n.recipientId}</td>
+                                <td>{n.channel}</td>
+                                <td>{n.eventType}</td>
+                                <td>{n.destination}</td>
+                                <td>{n.message}</td>
+                                <td>
+                                  <span className="badge text-bg-light border">
+                                    {n.status}
+                                  </span>
+                                </td>
+                                <td>{formatDate(n.dispatchedAt)}</td>
+                              </tr>
+                            ))}
+                          </tbody>
+                        </table>
                       </div>
                     )}
-
-                    <div className="mb-3">
-                      <button
-                        type="button"
-                        className="btn btn-outline-secondary btn-sm mb-2"
-                        onClick={() => setShowHeaders((v) => !v)}
-                      >
-                        {showHeaders ? 'Hide' : 'Show'} Response Headers ({headerEntries.length})
-                      </button>
-                      {showHeaders && (
-                        <pre className="response-pre mono">
-                          {headerEntries.length > 0
-                            ? headerEntries
-                                .map(([key, value]) => `${key}: ${value}`)
-                                .join('\n')
-                            : '(no headers returned)'}
-                        </pre>
-                      )}
-                    </div>
-
-                    <div className="small fw-medium mb-1">Response Body</div>
-                    <pre className="response-pre mono">{formatJson(response.data)}</pre>
-                  </>
-                )}
+                    {notifLookupResult.ok && notificationRows.length === 0 && (
+                      <div className="small text-secondary mt-2">
+                        No notifications found in the database for that ID.
+                      </div>
+                    )}
+                  </div>
+                </div>
               </div>
-            </section>
+            )}
           </div>
-        </div>
+        )}
+
+        {/* ================= ACCOUNTS & LEDGER TAB ================= */}
+        {activeTab === 'ledger' && (
+          <div className="row g-4">
+            {/* Create Account */}
+            <div className="col-lg-6">
+              <div className="card shadow-sm h-100">
+                <div className="card-header bg-white fw-semibold">Create Account</div>
+                <div className="card-body">
+                  <form onSubmit={handleCreateAccount} className="row g-3">
+                    <div className="col-12">
+                      <label htmlFor="acct-cust" className="form-label small mb-1">
+                        Customer ID *
+                      </label>
+                      <input
+                        id="acct-cust"
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. cust-1001"
+                        value={accountForm.customerId}
+                        onChange={(e) =>
+                          setAccountForm({ ...accountForm, customerId: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-4">
+                      <label htmlFor="acct-type" className="form-label small mb-1">
+                        Account Type *
+                      </label>
+                      <select
+                        id="acct-type"
+                        className="form-select form-select-sm"
+                        value={accountForm.accountType}
+                        onChange={(e) =>
+                          setAccountForm({ ...accountForm, accountType: e.target.value })
+                        }
+                      >
+                        <option value="CHECKING">CHECKING</option>
+                        <option value="SAVINGS">SAVINGS</option>
+                        <option value="WALLET">WALLET</option>
+                      </select>
+                    </div>
+                    <div className="col-sm-4">
+                      <label htmlFor="acct-curr" className="form-label small mb-1">
+                        Currency * (3 letters)
+                      </label>
+                      <input
+                        id="acct-curr"
+                        type="text"
+                        className="form-control form-control-sm mono"
+                        minLength={3}
+                        maxLength={3}
+                        value={accountForm.currency}
+                        onChange={(e) =>
+                          setAccountForm({ ...accountForm, currency: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-4">
+                      <label htmlFor="acct-dep" className="form-label small mb-1">
+                        Initial Deposit *
+                      </label>
+                      <input
+                        id="acct-dep"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="form-control form-control-sm"
+                        value={accountForm.initialDeposit}
+                        onChange={(e) =>
+                          setAccountForm({
+                            ...accountForm,
+                            initialDeposit: e.target.value,
+                          })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-12">
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={createAcctLoading}
+                      >
+                        {createAcctLoading ? 'Creating...' : 'Create Account'}
+                      </button>
+                    </div>
+                  </form>
+
+                  <StatusAlert
+                    result={createAcctResult}
+                    successText="Account created in the database."
+                  />
+
+                  {createAcctResult?.ok && createAcctResult.data && (
+                    <div className="table-responsive mt-3">
+                      <table className="table table-sm table-bordered mb-0 small">
+                        <tbody>
+                          <tr>
+                            <th className="table-light w-25">Account ID</th>
+                            <td className="mono">{createAcctResult.data.accountId}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Account #</th>
+                            <td className="mono">{createAcctResult.data.accountNumber}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Type</th>
+                            <td>{createAcctResult.data.accountType}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Balance</th>
+                            <td className="fw-semibold">
+                              {createAcctResult.data.balance}{' '}
+                              {createAcctResult.data.currency}
+                            </td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Status</th>
+                            <td>{createAcctResult.data.status}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Created</th>
+                            <td>{formatDate(createAcctResult.data.createdAt)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Check Balance */}
+            <div className="col-lg-6">
+              <div className="card shadow-sm h-100">
+                <div className="card-header bg-white fw-semibold">Check Account Balance</div>
+                <div className="card-body">
+                  <form onSubmit={handleCheckBalance} className="row g-2 align-items-end">
+                    <div className="col">
+                      <label htmlFor="bal-id" className="form-label small mb-1">
+                        Account ID (UUID) *
+                      </label>
+                      <input
+                        id="bal-id"
+                        type="text"
+                        className="form-control form-control-sm mono"
+                        placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000"
+                        value={balanceAccountId}
+                        onChange={(e) => setBalanceAccountId(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="col-auto">
+                      <button
+                        type="submit"
+                        className="btn btn-outline-primary btn-sm"
+                        disabled={balanceLoading}
+                      >
+                        {balanceLoading ? 'Checking...' : 'Get Balance'}
+                      </button>
+                    </div>
+                  </form>
+
+                  <StatusAlert result={balanceResult} successText="Balance loaded." />
+
+                  {balanceResult?.ok && balanceResult.data && (
+                    <div className="table-responsive mt-3">
+                      <table className="table table-sm table-bordered mb-0 small">
+                        <tbody>
+                          <tr>
+                            <th className="table-light w-25">Account ID</th>
+                            <td className="mono">{balanceResult.data.accountId}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Account #</th>
+                            <td className="mono">{balanceResult.data.accountNumber}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Balance</th>
+                            <td className="fw-semibold fs-6">
+                              {balanceResult.data.balance} {balanceResult.data.currency}
+                            </td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Status</th>
+                            <td>{balanceResult.data.status}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Updated</th>
+                            <td>{formatDate(balanceResult.data.updatedAt)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <div className="small text-secondary mt-3">
+                    Note: No &ldquo;list all accounts&rdquo; endpoint exists in the backend.
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            {/* Create Ledger Posting (Transfer) */}
+            <div className="col-lg-6">
+              <div className="card shadow-sm h-100">
+                <div className="card-header bg-white fw-semibold">
+                  Create Transfer (Ledger Posting)
+                </div>
+                <div className="card-body">
+                  <form onSubmit={handleCreatePosting} className="row g-3">
+                    <div className="col-sm-6">
+                      <label htmlFor="post-ref" className="form-label small mb-1">
+                        Reference ID *
+                      </label>
+                      <input
+                        id="post-ref"
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. tx-1001"
+                        maxLength={128}
+                        value={postingForm.referenceId}
+                        onChange={(e) =>
+                          setPostingForm({ ...postingForm, referenceId: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-3">
+                      <label htmlFor="post-amt" className="form-label small mb-1">
+                        Amount *
+                      </label>
+                      <input
+                        id="post-amt"
+                        type="number"
+                        step="0.01"
+                        min="0.01"
+                        className="form-control form-control-sm"
+                        value={postingForm.amount}
+                        onChange={(e) =>
+                          setPostingForm({ ...postingForm, amount: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-3">
+                      <label htmlFor="post-curr" className="form-label small mb-1">
+                        Currency *
+                      </label>
+                      <input
+                        id="post-curr"
+                        type="text"
+                        className="form-control form-control-sm mono"
+                        minLength={3}
+                        maxLength={3}
+                        value={postingForm.currency}
+                        onChange={(e) =>
+                          setPostingForm({ ...postingForm, currency: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-12">
+                      <label htmlFor="post-debit" className="form-label small mb-1">
+                        From / Debit Account ID (UUID) *
+                      </label>
+                      <input
+                        id="post-debit"
+                        type="text"
+                        className="form-control form-control-sm mono"
+                        placeholder="UUID of account to debit"
+                        value={postingForm.debitAccountId}
+                        onChange={(e) =>
+                          setPostingForm({ ...postingForm, debitAccountId: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-12">
+                      <label htmlFor="post-credit" className="form-label small mb-1">
+                        To / Credit Account ID (UUID) *
+                      </label>
+                      <input
+                        id="post-credit"
+                        type="text"
+                        className="form-control form-control-sm mono"
+                        placeholder="UUID of account to credit"
+                        value={postingForm.creditAccountId}
+                        onChange={(e) =>
+                          setPostingForm({ ...postingForm, creditAccountId: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-12">
+                      <label htmlFor="post-desc" className="form-label small mb-1">
+                        Description (optional)
+                      </label>
+                      <input
+                        id="post-desc"
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. Monthly transfer"
+                        maxLength={255}
+                        value={postingForm.description}
+                        onChange={(e) =>
+                          setPostingForm({ ...postingForm, description: e.target.value })
+                        }
+                      />
+                    </div>
+                    <div className="col-12">
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={createPostingLoading}
+                      >
+                        {createPostingLoading ? 'Submitting...' : 'Submit Transfer'}
+                      </button>
+                    </div>
+                  </form>
+
+                  <StatusAlert
+                    result={createPostingResult}
+                    successText="Transfer recorded."
+                  />
+
+                  {createPostingResult?.ok && createPostingResult.data && (
+                    <div className="small mt-3 p-2 bg-light border rounded">
+                      <div>
+                        <strong>Posting ID:</strong>{' '}
+                        <span className="mono">{createPostingResult.data.postingId}</span>
+                      </div>
+                      <div>
+                        <strong>Status:</strong> {createPostingResult.data.status}
+                        {createPostingResult.data.idempotentReplay && (
+                          <span className="badge text-bg-warning ms-2">
+                            Idempotent Replay
+                          </span>
+                        )}
+                      </div>
+                    </div>
+                  )}
+                </div>
+              </div>
+            </div>
+
+            {/* Lookup Posting */}
+            <div className="col-lg-6">
+              <div className="card shadow-sm h-100">
+                <div className="card-header bg-white fw-semibold">View Posting</div>
+                <div className="card-body">
+                  <form onSubmit={handleLookupPosting} className="row g-2 align-items-end">
+                    <div className="col">
+                      <label htmlFor="lookup-pid" className="form-label small mb-1">
+                        Posting ID (UUID) *
+                      </label>
+                      <input
+                        id="lookup-pid"
+                        type="text"
+                        className="form-control form-control-sm mono"
+                        placeholder="UUID"
+                        value={postingIdLookup}
+                        onChange={(e) => setPostingIdLookup(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="col-auto">
+                      <button
+                        type="submit"
+                        className="btn btn-outline-primary btn-sm"
+                        disabled={postingLookupLoading}
+                      >
+                        {postingLookupLoading ? 'Loading...' : 'Get Posting'}
+                      </button>
+                    </div>
+                  </form>
+
+                  <StatusAlert result={postingLookupResult} successText="Posting loaded." />
+
+                  {postingLookupResult?.ok && postingLookupResult.data && (
+                    <div className="table-responsive mt-3">
+                      <table className="table table-sm table-bordered mb-0 small">
+                        <tbody>
+                          <tr>
+                            <th className="table-light w-25">Posting ID</th>
+                            <td className="mono">{postingLookupResult.data.postingId}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Reference</th>
+                            <td className="mono">{postingLookupResult.data.referenceId}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Debit Account</th>
+                            <td className="mono">
+                              {postingLookupResult.data.debitAccountId}
+                            </td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Credit Account</th>
+                            <td className="mono">
+                              {postingLookupResult.data.creditAccountId}
+                            </td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Amount</th>
+                            <td className="fw-semibold">
+                              {postingLookupResult.data.amount}{' '}
+                              {postingLookupResult.data.currency}
+                            </td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Description</th>
+                            <td>{postingLookupResult.data.description || '-'}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Status</th>
+                            <td>{postingLookupResult.data.status}</td>
+                          </tr>
+                          <tr>
+                            <th className="table-light">Posted At</th>
+                            <td>{formatDate(postingLookupResult.data.postedAt)}</td>
+                          </tr>
+                        </tbody>
+                      </table>
+                    </div>
+                  )}
+
+                  <div className="small text-secondary mt-3">
+                    Note: No &ldquo;list all postings/transactions&rdquo; endpoint exists in
+                    the backend.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
       </main>
     </div>
   );

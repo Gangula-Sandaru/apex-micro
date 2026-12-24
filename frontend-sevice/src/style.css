@@ -13,99 +13,61 @@ body {
   font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
 }
 
-.endpoint-item {
-  border: 1px solid #e5e7eb;
-  background-color: #ffffff;
-  transition: background-color 0.1s ease, border-color 0.1s ease;
-  text-align: left;
-  width: 100%;
-}
-
-.endpoint-item:hover {
-  background-color: #f8fafc;
-  border-color: #cbd5e1;
-}
-
-.endpoint-item.active {
-  background-color: #eff6ff;
-  border-color: #0d6efd;
-}
-
-.method-badge {
-  min-width: 58px;
-  font-size: 0.7rem;
-  font-weight: 700;
-  text-align: center;
-  display: inline-block;
-  padding: 0.2rem 0.45rem;
-  border-radius: 4px;
-  letter-spacing: 0.03em;
-}
-
-.method-GET {
-  background-color: #dcfce7;
-  color: #166534;
-}
-
-.method-POST {
-  background-color: #dbeafe;
-  color: #1e40af;
-}
-
-.method-PUT {
-  background-color: #fef3c7;
-  color: #92400e;
-}
-
-.method-PATCH {
-  background-color: #ede9fe;
-  color: #5b21b6;
-}
-
-.method-DELETE {
-  background-color: #fee2e2;
-  color: #991b1b;
-}
-
-.status-dot {
-  width: 10px;
-  height: 10px;
-  border-radius: 50%;
-  display: inline-block;
-}
-
-.status-dot-success {
-  background-color: #198754;
-}
-
-.status-dot-error {
-  background-color: #dc3545;
-}
-
-.status-dot-pending {
-  background-color: #ffc107;
+.card {
+  border-color: #e5e7eb;
 }
 
 .response-pre {
   background-color: #f8fafc;
   border: 1px solid #e5e7eb;
   border-radius: 6px;
-  padding: 1rem;
-  max-height: 420px;
+  padding: 0.75rem;
+  max-height: 280px;
   overflow: auto;
-  font-size: 0.84rem;
-  line-height: 1.45;
+  font-size: 0.8rem;
   white-space: pre-wrap;
   word-break: break-word;
   margin-bottom: 0;
 }
 
-.body-editor {
-  font-size: 0.85rem;
-  line-height: 1.45;
-  resize: vertical;
+.nav-pills .nav-link {
+  color: #374151;
 }
 
-.card {
-  border-color: #e5e7eb;
+.nav-pills .nav-link.active {
+  background-color: #0d6efd;
+  color: #ffffff;
+}
+
+.health-dot {
+  width: 9px;
+  height: 9px;
+  border-radius: 50%;
+  display: inline-block;
+  flex-shrink: 0;
+}
+
+.health-dot-live {
+  background-color: #198754;
+  animation: live-pulse 1.6s ease-in-out infinite;
+}
+
+.health-dot-down {
+  background-color: #dc3545;
+}
+
+.health-dot-checking {
+  background-color: #adb5bd;
+}
+
+@keyframes live-pulse {
+  0% {
+    box-shadow: 0 0 0 0 rgba(25, 135, 84, 0.65);
+  }
+  70% {
+    box-shadow: 0 0 0 7px rgba(25, 135, 84, 0);
+  }
+  100% {
+    box-shadow: 0 0 0 0 rgba(25, 135, 84, 0);
+  }
 }

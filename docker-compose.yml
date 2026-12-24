@@ -68,5 +68,22 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  frontend-service:
+    build:
+      context: ./frontend-sevice
+      dockerfile: Dockerfile
+    container_name: apex-micro-frontend
+    ports:
+      - "3000:80"
+    environment:
+      AUTH_SERVICE_URL: http://auth-service:8081
+      NOTIFICATION_SERVICE_URL: http://outbox-notification-service:8082
+      LEDGER_SERVICE_URL: http://account-ledger-service:8083
+    depends_on:
+      - auth-service
+      - outbox-notification-service
+      - account-ledger-service
+    restart: unless-stopped
+
 volumes:
   apex_micro_pg_data:
