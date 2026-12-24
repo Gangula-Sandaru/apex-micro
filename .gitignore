@@ -11,3 +11,11 @@ target/
 
 # Logs
 *.log
+
+# Frontend (Node / Vite) artifacts
+node_modules/
+dist/
+.env
+.env.local
+.env.*.local
+npm-debug.log*
