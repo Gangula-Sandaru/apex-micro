@@ -15,8 +15,7 @@ ApexMicro follows a microservices architecture with one frontend application com
 ### Architecture Overview
 
 
-
-\<p align="center">   \<img src="docs/images/application architecture.png" alt="ApexMicro Application Architecture" width="100%"> \</p>
+![ApexMicro Architecture](docs/images/architecture.png)
 
 
 ```text
