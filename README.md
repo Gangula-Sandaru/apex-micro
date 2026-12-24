@@ -176,8 +176,7 @@ The services communicate through REST APIs and can be deployed as separate Docke
 
 ApexMicro uses GitHub Actions to automate the build, testing, security scanning, containerization and deployment processes.
 
-![ApexMicro Architecture](docs/images/pipeline.png)
-<!--
+
 ```text
           Developer Pushes Code
                     │
@@ -238,7 +237,7 @@ ApexMicro uses GitHub Actions to automate the build, testing, security scanning,
               ▼             ▼
            Success      Auto Rollback
 ```
--->
+
 ### Pipeline Stages
 
 **1. Build and Test**
