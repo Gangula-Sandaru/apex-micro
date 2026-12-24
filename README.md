@@ -90,7 +90,7 @@ The frontend communicates with the backend microservices through REST APIs using
 
 Visit the frontend repository and clone it:
 
-[**ApexMicro Frontend – GitHub Repository**](https://github.com/Gangula-Sandaru/apex-micro.git)
+[**ApexMicro Frontend – GitHub Repository**](https://github.com/Gangula-Sandaru/apex-micro/tree/main/frontend-service)
 
 ```bash
 git clone https://github.com/Gangula-Sandaru/apex-micro.git
