@@ -90,10 +90,20 @@ The frontend communicates with the backend microservices through REST APIs using
 
 Visit the frontend repository and clone it:
 
-[**ApexMicro Frontend – GitHub Repository**](https://github.com/Gangula-Sandaru/apex-micro/tree/main/frontend-service)
+[**ApexMicro Frontend – GitHub Repository**](https://github.com/Gangula-Sandaru/apex-micro/tree/dev-frontend)
+
+If you want to clone only the frontend-service folder from that branch:
 
 ```bash
-git clone https://github.com/Gangula-Sandaru/apex-micro.git
+git clone --filter=blob:none --no-checkout https://github.com/Gangula-Sandaru/apex-micro.git
+
+cd apex-micro
+
+git sparse-checkout init --cone
+
+git sparse-checkout set frontend-service
+
+git checkout dev-frontend
 ```
 
 ---
