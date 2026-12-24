@@ -76,16 +76,25 @@ Each microservice is independently developed, packaged, containerized and deploy
 
 ### Frontend
 
-The ApexMicro web application provides a simple interface for demonstrating the backend functionalities.
+The ApexMicro web application provides a simple user interface for demonstrating and interacting with the backend microservices.
 
-Frontend technologies:
-
+**Frontend technologies:**
 - HTML5
 - CSS3
 - JavaScript
 - Bootstrap 5
 
-The frontend communicates with backend APIs using HTTP requests and JWT-based authentication.
+The frontend communicates with the backend microservices through REST APIs using HTTP requests and JWT-based authentication.
+
+**Want to explore the complete application, including the frontend?**
+
+Visit the frontend repository and clone it:
+
+[**ApexMicro Frontend – GitHub Repository**](https://github.com/Gangula-Sandaru/apex-micro.git)
+
+```bash
+git clone https://github.com/Gangula-Sandaru/apex-micro.git
+```
 
 ---
 
