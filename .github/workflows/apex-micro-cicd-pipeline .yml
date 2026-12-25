@@ -1,4 +1,3 @@
-```yaml
 name: ApexMicro DevSecOps Pipeline
 
 on:
@@ -348,4 +347,4 @@ jobs:
 
             echo "Docker disk usage:"
             docker system df
-```
+
