@@ -70,7 +70,7 @@ services:
 
   frontend-service:
     build:
-      context: ./frontend-sevice
+      context: ./frontend-service
       dockerfile: Dockerfile
     container_name: apex-micro-frontend
     ports:
