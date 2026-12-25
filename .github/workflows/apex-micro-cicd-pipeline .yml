@@ -1,8 +1,10 @@
+
 name: ApexMicro DevSecOps Pipeline
 
 on:
   push:
     branches: [ main ]
+
   pull_request:
     branches: [ main ]
 
@@ -37,9 +39,8 @@ jobs:
           distribution: 'temurin'
           cache: 'maven'
 
-      - name: Build, run JUnit 5 tests, package JARs & generate JaCoCo report
-        run: mvn -B clean verify   # remove jacoco
-        #run: mvn -B clean verify jacoco:report
+      - name: Build, run JUnit 5 tests & package JARs
+        run: mvn -B clean verify
 
       - name: SonarQube Cloud Static Analysis & Quality Gate Scan
         env:
@@ -79,35 +80,58 @@ jobs:
       matrix:
         include:
 
-          # SERVICE 1
+          # ==================================
+          # SERVICE 1: AUTH
+          # ==================================
+
           - service: auth-service
             dockerfile: auth-service/Dockerfile
+            context: .
             port: 8081
+            type: backend
 
-          # SERVICE 2
+          # ==================================
+          # SERVICE 2: NOTIFICATION
+          # ==================================
+
           - service: outbox-notification-service
             dockerfile: outbox-notification-service/Dockerfile
+            context: .
             port: 8082
+            type: backend
 
-          # SERVICE 3
+          # ==================================
+          # SERVICE 3: ACCOUNT LEDGER
+          # ==================================
+
           - service: account-ledger-service
             dockerfile: account-ledger-service/Dockerfile
+            context: .
             port: 8083
+            type: backend
 
-          # SERVICE 4 - PLACEHOLDER
-          # - service: service-four
-          #   dockerfile: service-four/Dockerfile
-          #   port: 8084
+          # ==================================
+          # SERVICE 4: FRONTEND
+          # ==================================
 
-          # SERVICE 5 - PLACEHOLDER
-          # - service: service-five
-          #   dockerfile: service-five/Dockerfile
-          #   port: 8085
+          - service: frontend-service
+            dockerfile: frontend-service/Dockerfile
+            context: ./frontend-service
+            port: 80
+            type: frontend
 
     steps:
 
+      # ==========================================
+      # CHECKOUT REPOSITORY
+      # ==========================================
+
       - name: Checkout repository
         uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      # ==========================================
+      # DOWNLOAD BUILT BACKEND JARS
+      # ==========================================
 
       - name: Download built microservice JARs
         uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
@@ -115,12 +139,22 @@ jobs:
           name: apexbank-jars
           path: .
 
+      # ==========================================
+      # BUILD DOCKER IMAGE
+      # ==========================================
+
       - name: Build Docker image
         run: |
+          echo "Building ${{ matrix.service }}"
+
           docker build \
-            -f ${{ matrix.dockerfile }} \
-            -t apex-micro/${{ matrix.service }}:${{ github.sha }} \
-            .
+            -f "${{ matrix.dockerfile }}" \
+            -t "apex-micro/${{ matrix.service }}:${{ github.sha }}" \
+            "${{ matrix.context }}"
+
+      # ==========================================
+      # TRIVY OS VULNERABILITY SCAN
+      # ==========================================
 
       - name: Trivy Container Vulnerability Scan
         uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
@@ -132,11 +166,32 @@ jobs:
           ignore-unfixed: true
           severity: 'CRITICAL,HIGH'
 
+      # ==========================================
+      # TRIVY APPLICATION DEPENDENCY SCA AUDIT
+      # ==========================================
+
       - name: Trivy Java Dependency SCA Audit
+        if: matrix.type == 'backend'
         uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
         with:
           image-ref: apex-micro/${{ matrix.service }}:${{ github.sha }}
           vuln-type: 'library'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+
+      # ==========================================
+      # TRIVY FRONTEND NPM DEPENDENCY AUDIT
+      # ==========================================
+
+      - name: Trivy Frontend NPM Dependency Scan
+        if: matrix.type == 'frontend'
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
+        with:
+          scan-type: 'fs'
+          scan-ref: frontend-service
+          scanners: 'vuln'
           format: 'table'
           exit-code: '0'
           ignore-unfixed: true
@@ -154,146 +209,323 @@ jobs:
           aws-secret-access-key: ${{ secrets.AWS_MP_SECRET_KEY }}
           aws-region: ${{ env.AWS_REGION }}
 
+      # ==========================================
+      # AMAZON ECR LOGIN
+      # ==========================================
+
       - name: Login to Amazon ECR
         id: login-ecr
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
 
+      # ==========================================
+      # TAG & PUSH IMAGE TO AMAZON ECR
+      # ==========================================
+
       - name: Tag & Push Image to Amazon ECR
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
-          REGISTRY=${{ steps.login-ecr.outputs.registry }}
 
           docker tag \
-            apex-micro/${{ matrix.service }}:${{ github.sha }} \
-            $REGISTRY/apex-micro/${{ matrix.service }}:${{ github.sha }}
+            "apex-micro/${{ matrix.service }}:${{ github.sha }}" \
+            "$REGISTRY/apex-micro/${{ matrix.service }}:${{ github.sha }}"
 
           docker tag \
-            apex-micro/${{ matrix.service }}:${{ github.sha }} \
-            $REGISTRY/apex-micro/${{ matrix.service }}:latest
+            "apex-micro/${{ matrix.service }}:${{ github.sha }}" \
+            "$REGISTRY/apex-micro/${{ matrix.service }}:latest"
 
           docker push \
-            $REGISTRY/apex-micro/${{ matrix.service }}:${{ github.sha }}
+            "$REGISTRY/apex-micro/${{ matrix.service }}:${{ github.sha }}"
 
           docker push \
-            $REGISTRY/apex-micro/${{ matrix.service }}:latest
+            "$REGISTRY/apex-micro/${{ matrix.service }}:latest"
 
-      
+
+      # ==========================================
+      # DEPLOY CONTAINER TO AWS EC2
+      # WITH AUTOMATIC ROLLBACK
+      # ==========================================
 
       - name: Deploy Container to AWS EC2 with Automatic Rollback
         if: github.ref == 'refs/heads/main' && github.event_name == 'push'
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+
+        env:
+          REGISTRY: ${{ steps.login-ecr.outputs.registry }}
+          RDS_JDBC_URL: ${{ secrets.RDS_JDBC_URL }}
+          RDS_USERNAME: ${{ secrets.RDS_USERNAME }}
+          RDS_PASSWORD: ${{ secrets.RDS_PASSWORD }}
+
         with:
           host: ${{ secrets.EC2_HOST }}
           username: ec2-user
           key: ${{ secrets.EC2_SSH_KEY }}
           command_timeout: 10m
+
+          envs: REGISTRY,RDS_JDBC_URL,RDS_USERNAME,RDS_PASSWORD
+
           script: |
+
             set -euo pipefail
+
+            # ======================================
+            # DEPLOYMENT VARIABLES
+            # ======================================
 
             SERVICE="${{ matrix.service }}"
             PORT="${{ matrix.port }}"
-            REGISTRY="${{ steps.login-ecr.outputs.registry }}"
+            TYPE="${{ matrix.type }}"
+
             IMAGE="$REGISTRY/apex-micro/$SERVICE:${{ github.sha }}"
+
             CONTAINER="$SERVICE"
             PREVIOUS="$SERVICE-previous"
 
+            NETWORK="apex-micro-network"
+
             echo "======================================"
-            echo "Deploying $SERVICE"
+            echo "APEXMICRO DEPLOYMENT"
+            echo "======================================"
+
+            echo "Service: $SERVICE"
+            echo "Type: $TYPE"
+            echo "Port: $PORT"
             echo "Image: $IMAGE"
-            echo "======================================"
+
+            # ======================================
+            # CHECK EC2 AWS PERMISSIONS
+            # ======================================
 
             echo "Checking EC2 AWS permissions..."
+
             aws sts get-caller-identity
 
+            # ======================================
+            # CREATE SHARED DOCKER NETWORK
+            # ======================================
+
+            echo "Checking Docker network..."
+
+            docker network create "$NETWORK" 2>/dev/null || true
+
+            # ======================================
+            # LOGIN TO AMAZON ECR
+            # ======================================
+
             echo "Logging in to Amazon ECR..."
-            aws ecr get-login-password --region ap-southeast-2 | \
-              docker login --username AWS --password-stdin "$REGISTRY"
+
+            aws ecr get-login-password \
+              --region ap-southeast-2 | \
+              docker login \
+                --username AWS \
+                --password-stdin "$REGISTRY"
+
+            # ======================================
+            # PULL NEW IMAGE
+            # ======================================
 
             echo "Pulling new image..."
+
             docker pull "$IMAGE"
 
-            # Remove an older backup container, if one exists.
+            # ======================================
+            # REMOVE OLD BACKUP CONTAINER
+            # ======================================
+
+            echo "Removing older backup container..."
+
             docker rm -f "$PREVIOUS" 2>/dev/null || true
 
-            # Keep the currently running container as the rollback version.
+            # ======================================
+            # PRESERVE CURRENT CONTAINER
+            # ======================================
+
             OLD_EXISTS=false
 
             if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
-              echo "Saving current container for rollback..."
+
+              echo "Preparing current container for rollback..."
+
+              # Connect existing container to shared network.
+              docker network connect "$NETWORK" "$CONTAINER" 2>/dev/null || true
+
+              # Stop current version.
               docker stop "$CONTAINER"
+
+              # Rename current version.
               docker rename "$CONTAINER" "$PREVIOUS"
+
               OLD_EXISTS=true
+
             fi
 
-            # Function to restore the previous version.
+            # ======================================
+            # ROLLBACK FUNCTION
+            # ======================================
+
             rollback() {
+
               echo "======================================"
-              echo "DEPLOYMENT FAILED - ROLLING BACK"
+              echo "DEPLOYMENT FAILED"
+              echo "STARTING AUTOMATIC ROLLBACK"
               echo "======================================"
 
               docker rm -f "$CONTAINER" 2>/dev/null || true
 
               if [ "$OLD_EXISTS" = true ]; then
+
                 docker rename "$PREVIOUS" "$CONTAINER"
+
                 docker start "$CONTAINER"
+
                 echo "Previous version restored successfully."
+
               else
-                echo "No previous container available for rollback."
+
+                echo "No previous container available."
+
               fi
+
             }
 
-            echo "Starting new container..."
+            # ======================================
+            # FRONTEND DEPLOYMENT
+            # ======================================
 
-            if ! docker run -d \
-              --name "$CONTAINER" \
-              --restart unless-stopped \
-              -p "$PORT:$PORT" \
-              -e JAVA_TOOL_OPTIONS="-Xmx256m" \
-              -e SPRING_DATASOURCE_URL="${{ secrets.RDS_JDBC_URL }}" \
-              -e SPRING_DATASOURCE_USERNAME="${{ secrets.RDS_USERNAME }}" \
-              -e SPRING_DATASOURCE_PASSWORD="${{ secrets.RDS_PASSWORD }}" \
-              "$IMAGE"; then
+            if [ "$TYPE" = "frontend" ]; then
 
-              rollback
-              exit 1
+              echo "Deploying React frontend with Nginx..."
+
+              if ! docker run -d \
+                --name "$CONTAINER" \
+                --network "$NETWORK" \
+                --restart unless-stopped \
+                -p "$PORT:80" \
+                -e AUTH_SERVICE_URL="http://auth-service:8081" \
+                -e NOTIFICATION_SERVICE_URL="http://outbox-notification-service:8082" \
+                -e LEDGER_SERVICE_URL="http://account-ledger-service:8083" \
+                "$IMAGE"; then
+
+                rollback
+                exit 1
+
+              fi
+
+            # ======================================
+            # BACKEND DEPLOYMENT
+            # ======================================
+
+            else
+
+              echo "Deploying Spring Boot microservice..."
+
+              if ! docker run -d \
+                --name "$CONTAINER" \
+                --network "$NETWORK" \
+                --restart unless-stopped \
+                -p "$PORT:$PORT" \
+                -e JAVA_TOOL_OPTIONS="-Xmx256m" \
+                -e SPRING_DATASOURCE_URL="$RDS_JDBC_URL" \
+                -e SPRING_DATASOURCE_USERNAME="$RDS_USERNAME" \
+                -e SPRING_DATASOURCE_PASSWORD="$RDS_PASSWORD" \
+                "$IMAGE"; then
+
+                rollback
+                exit 1
+
+              fi
+
             fi
+
+            # ======================================
+            # HEALTH CHECK CONFIGURATION
+            # ======================================
 
             echo "Waiting for application health check..."
 
             HEALTHY=false
 
+            if [ "$TYPE" = "frontend" ]; then
+
+              HEALTH_URL="http://localhost:$PORT/"
+
+            else
+
+              HEALTH_URL="http://localhost:$PORT/actuator/health"
+
+            fi
+
+            # ======================================
+            # APPLICATION HEALTH CHECK
+            # ======================================
+
             for attempt in $(seq 1 30); do
 
-              if curl -fsS "http://localhost:$PORT/actuator/health" >/dev/null; then
+              if curl -fsS "$HEALTH_URL" >/dev/null; then
+
                 HEALTHY=true
                 break
+
               fi
 
               echo "Health check attempt $attempt/30..."
+
               sleep 5
 
             done
 
+            # ======================================
+            # HEALTH CHECK FAILURE
+            # ======================================
+
             if [ "$HEALTHY" = false ]; then
+
               echo "New application failed health check."
+
               docker logs --tail 100 "$CONTAINER" || true
+
               rollback
+
               exit 1
+
             fi
+
+            # ======================================
+            # DEPLOYMENT SUCCESS
+            # ======================================
 
             echo "======================================"
             echo "NEW VERSION IS HEALTHY"
             echo "======================================"
 
-            # Delete the old container only after successful health check.
+            # ======================================
+            # REMOVE OLD CONTAINER
+            # ======================================
+
             if [ "$OLD_EXISTS" = true ]; then
+
+              echo "Removing old container..."
+
               docker rm -f "$PREVIOUS"
+
             fi
 
-            echo "Deployment successful!"
+            # ======================================
+            # DEPLOYMENT SUMMARY
+            # ======================================
+
+            echo "======================================"
+            echo "DEPLOYMENT SUCCESSFUL"
+            echo "======================================"
 
             docker ps -a --filter "name=$CONTAINER"
 
             echo "Docker disk usage:"
+
             docker system df
+
+            echo "======================================"
+            echo "FINISHED: $SERVICE"
+            echo "======================================"
