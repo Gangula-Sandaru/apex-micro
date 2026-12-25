@@ -190,7 +190,7 @@ jobs:
         uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
         with:
           scan-type: 'fs'
-          scan-ref: frontend-service
+          scan-ref: ./frontend-service
           scanners: 'vuln'
           format: 'table'
           exit-code: '0'
@@ -223,7 +223,7 @@ jobs:
       # ==========================================
 
       - name: Tag & Push Image to Amazon ECR
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         env:
           REGISTRY: ${{ steps.login-ecr.outputs.registry }}
         run: |
