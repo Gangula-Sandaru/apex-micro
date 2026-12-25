@@ -159,7 +159,7 @@ jobs:
       # ==========================================
 
       - name: Configure AWS Credentials
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: aws-actions/configure-aws-credentials@a7f813323b74cca5ad725a7438839cc3654d731d # v6
         with:
           aws-access-key-id: ${{ secrets.AWS_MP_ACCESS_KEY }}
@@ -168,11 +168,11 @@ jobs:
 
       - name: Login to Amazon ECR
         id: login-ecr
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
 
       - name: Tag & Push Image to Amazon ECR
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         run: |
           REGISTRY=${{ steps.login-ecr.outputs.registry }}
 
@@ -195,7 +195,7 @@ jobs:
       # ==========================================
 
       - name: Deploy Container to AWS EC2 with Automatic Rollback
-        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event_name == 'workflow_dispatch')
         uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
         with:
           host: ${{ secrets.EC2_HOST }}
