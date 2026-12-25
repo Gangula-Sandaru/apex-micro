@@ -1,0 +1,299 @@
+name: ApexMicro DevSecOps Pipeline
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+
+  workflow_dispatch:
+
+env:
+  AWS_REGION: ap-southeast-2
+  IMAGE_TAG: ${{ github.sha }}
+
+jobs:
+
+  # ==========================================
+  # JOB 1: BUILD, TEST, JACOCO & SONARQUBE
+  # ==========================================
+
+  build-test-sonar:
+
+    name: Build, Test, JaCoCo & SonarQube Scan
+    runs-on: ubuntu-latest
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+        with:
+          fetch-depth: 0
+
+      - name: Set up JDK 21
+        uses: actions/setup-java@cf277c60eb25467037889841efdb72551f06f6c3 # v4
+        with:
+          java-version: '21'
+          distribution: 'temurin'
+          cache: 'maven'
+
+      - name: Build, run JUnit 5 tests, package JARs & generate JaCoCo report
+        run: mvn -B clean verify   # remove jacoco
+        #run: mvn -B clean verify jacoco:report
+
+      - name: SonarQube Cloud Static Analysis & Quality Gate Scan
+        env:
+          SONAR_TOKEN: ${{ secrets.SONAR_MP_ACCESS_TOKEN }}
+        run: |
+          mvn -B org.sonarsource.scanner.maven:sonar-maven-plugin:sonar \
+            -Dsonar.host.url=https://sonarcloud.io \
+            -Dsonar.organization=${{ secrets.SONAR_ORG_KEY }} \
+            -Dsonar.projectKey=${{ secrets.SONAR_MP_PROJECT_KEY }} \
+            -Dsonar.qualitygate.wait=false
+
+      - name: Upload built microservice JARs
+        uses: actions/upload-artifact@ea165f8d65b6e75b540449e92b4886f43607fa02 # v4
+        with:
+          name: apexbank-jars
+          path: |
+            */target/*.jar
+            !**/target/*.original
+          if-no-files-found: error
+          retention-days: 1
+
+
+  # ==========================================
+  # JOB 2: DOCKER BUILD, TRIVY SCAN & DEPLOY
+  # ==========================================
+
+  container-build-scan-deploy:
+
+    name: Container Build, Trivy Scan & AWS EC2 Deploy
+
+    needs: build-test-sonar
+    runs-on: ubuntu-latest
+
+    strategy:
+      max-parallel: 1
+
+      matrix:
+        include:
+
+          # SERVICE 1
+          - service: auth-service
+            dockerfile: auth-service/Dockerfile
+            port: 8081
+
+          # SERVICE 2
+          - service: outbox-notification-service
+            dockerfile: outbox-notification-service/Dockerfile
+            port: 8082
+
+          # SERVICE 3
+          - service: account-ledger-service
+            dockerfile: account-ledger-service/Dockerfile
+            port: 8083
+
+          # SERVICE 4 - PLACEHOLDER
+          # - service: service-four
+          #   dockerfile: service-four/Dockerfile
+          #   port: 8084
+
+          # SERVICE 5 - PLACEHOLDER
+          # - service: service-five
+          #   dockerfile: service-five/Dockerfile
+          #   port: 8085
+
+    steps:
+
+      - name: Checkout repository
+        uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262 # v4
+
+      - name: Download built microservice JARs
+        uses: actions/download-artifact@d3f86a106a0bac45b974a628896c90dbdf5c8093 # v4
+        with:
+          name: apexbank-jars
+          path: .
+
+      - name: Build Docker image
+        run: |
+          docker build \
+            -f ${{ matrix.dockerfile }} \
+            -t apex-micro/${{ matrix.service }}:${{ github.sha }} \
+            .
+
+      - name: Trivy Container Vulnerability Scan
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
+        with:
+          image-ref: apex-micro/${{ matrix.service }}:${{ github.sha }}
+          vuln-type: 'os'
+          format: 'table'
+          exit-code: '1'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+
+      - name: Trivy Java Dependency SCA Audit
+        uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
+        with:
+          image-ref: apex-micro/${{ matrix.service }}:${{ github.sha }}
+          vuln-type: 'library'
+          format: 'table'
+          exit-code: '0'
+          ignore-unfixed: true
+          severity: 'CRITICAL,HIGH'
+
+      # ==========================================
+      # AWS DEPLOYMENT - MAIN BRANCH ONLY
+      # ==========================================
+
+      - name: Configure AWS Credentials
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: aws-actions/configure-aws-credentials@a7f813323b74cca5ad725a7438839cc3654d731d # v6
+        with:
+          aws-access-key-id: ${{ secrets.AWS_MP_ACCESS_KEY }}
+          aws-secret-access-key: ${{ secrets.AWS_MP_SECRET_KEY }}
+          aws-region: ${{ env.AWS_REGION }}
+
+      - name: Login to Amazon ECR
+        id: login-ecr
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: aws-actions/amazon-ecr-login@4e2d8e39d7a39068ab482ed3757ebcfbe06f5e47 # v2
+
+      - name: Tag & Push Image to Amazon ECR
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        run: |
+          REGISTRY=${{ steps.login-ecr.outputs.registry }}
+
+          docker tag \
+            apex-micro/${{ matrix.service }}:${{ github.sha }} \
+            $REGISTRY/apex-micro/${{ matrix.service }}:${{ github.sha }}
+
+          docker tag \
+            apex-micro/${{ matrix.service }}:${{ github.sha }} \
+            $REGISTRY/apex-micro/${{ matrix.service }}:latest
+
+          docker push \
+            $REGISTRY/apex-micro/${{ matrix.service }}:${{ github.sha }}
+
+          docker push \
+            $REGISTRY/apex-micro/${{ matrix.service }}:latest
+
+      
+
+      - name: Deploy Container to AWS EC2 with Automatic Rollback
+        if: github.ref == 'refs/heads/main' && github.event_name == 'push'
+        uses: appleboy/ssh-action@0ff4204d59e8e51228ff73bce53f80d53301dee2 # v1
+        with:
+          host: ${{ secrets.EC2_HOST }}
+          username: ec2-user
+          key: ${{ secrets.EC2_SSH_KEY }}
+          command_timeout: 10m
+          script: |
+            set -euo pipefail
+
+            SERVICE="${{ matrix.service }}"
+            PORT="${{ matrix.port }}"
+            REGISTRY="${{ steps.login-ecr.outputs.registry }}"
+            IMAGE="$REGISTRY/apex-micro/$SERVICE:${{ github.sha }}"
+            CONTAINER="$SERVICE"
+            PREVIOUS="$SERVICE-previous"
+
+            echo "======================================"
+            echo "Deploying $SERVICE"
+            echo "Image: $IMAGE"
+            echo "======================================"
+
+            echo "Checking EC2 AWS permissions..."
+            aws sts get-caller-identity
+
+            echo "Logging in to Amazon ECR..."
+            aws ecr get-login-password --region ap-southeast-2 | \
+              docker login --username AWS --password-stdin "$REGISTRY"
+
+            echo "Pulling new image..."
+            docker pull "$IMAGE"
+
+            # Remove an older backup container, if one exists.
+            docker rm -f "$PREVIOUS" 2>/dev/null || true
+
+            # Keep the currently running container as the rollback version.
+            OLD_EXISTS=false
+
+            if docker container inspect "$CONTAINER" >/dev/null 2>&1; then
+              echo "Saving current container for rollback..."
+              docker stop "$CONTAINER"
+              docker rename "$CONTAINER" "$PREVIOUS"
+              OLD_EXISTS=true
+            fi
+
+            # Function to restore the previous version.
+            rollback() {
+              echo "======================================"
+              echo "DEPLOYMENT FAILED - ROLLING BACK"
+              echo "======================================"
+
+              docker rm -f "$CONTAINER" 2>/dev/null || true
+
+              if [ "$OLD_EXISTS" = true ]; then
+                docker rename "$PREVIOUS" "$CONTAINER"
+                docker start "$CONTAINER"
+                echo "Previous version restored successfully."
+              else
+                echo "No previous container available for rollback."
+              fi
+            }
+
+            echo "Starting new container..."
+
+            if ! docker run -d \
+              --name "$CONTAINER" \
+              --restart unless-stopped \
+              -p "$PORT:$PORT" \
+              -e JAVA_TOOL_OPTIONS="-Xmx256m" \
+              -e SPRING_DATASOURCE_URL="${{ secrets.RDS_JDBC_URL }}" \
+              -e SPRING_DATASOURCE_USERNAME="${{ secrets.RDS_USERNAME }}" \
+              -e SPRING_DATASOURCE_PASSWORD="${{ secrets.RDS_PASSWORD }}" \
+              "$IMAGE"; then
+
+              rollback
+              exit 1
+            fi
+
+            echo "Waiting for application health check..."
+
+            HEALTHY=false
+
+            for attempt in $(seq 1 30); do
+
+              if curl -fsS "http://localhost:$PORT/actuator/health" >/dev/null; then
+                HEALTHY=true
+                break
+              fi
+
+              echo "Health check attempt $attempt/30..."
+              sleep 5
+
+            done
+
+            if [ "$HEALTHY" = false ]; then
+              echo "New application failed health check."
+              docker logs --tail 100 "$CONTAINER" || true
+              rollback
+              exit 1
+            fi
+
+            echo "======================================"
+            echo "NEW VERSION IS HEALTHY"
+            echo "======================================"
+
+            # Delete the old container only after successful health check.
+            if [ "$OLD_EXISTS" = true ]; then
+              docker rm -f "$PREVIOUS"
+            fi
+
+            echo "Deployment successful!"
+
+            docker ps -a --filter "name=$CONTAINER"
+
+            echo "Docker disk usage:"
+            docker system df
