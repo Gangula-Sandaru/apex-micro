@@ -1,3 +1,4 @@
+```yaml
 name: ApexMicro DevSecOps Pipeline
 
 on:
@@ -214,6 +215,7 @@ jobs:
             IMAGE="$REGISTRY/apex-micro/$SERVICE:${{ env.IMAGE_TAG }}"
             CONTAINER="$SERVICE"
             PREVIOUS="$SERVICE-previous"
+            NETWORK="apex-micro-network"
 
             echo "======================================"
             echo "Deploying $SERVICE"
@@ -229,6 +231,10 @@ jobs:
 
             echo "Pulling new image..."
             docker pull "$IMAGE"
+
+            echo "Creating/checking shared Docker network..."
+            docker network inspect "$NETWORK" >/dev/null 2>&1 || \
+              docker network create "$NETWORK"
 
             docker rm -f "$PREVIOUS" 2>/dev/null || true
 
@@ -250,6 +256,9 @@ jobs:
 
               if [ "$OLD_EXISTS" = true ]; then
                 docker rename "$PREVIOUS" "$CONTAINER"
+
+                docker network connect "$NETWORK" "$CONTAINER" 2>/dev/null || true
+
                 docker start "$CONTAINER"
                 echo "Previous version restored successfully."
               else
@@ -263,6 +272,7 @@ jobs:
 
               if ! docker run -d \
                 --name "$CONTAINER" \
+                --network "$NETWORK" \
                 --restart unless-stopped \
                 -p "$PORT:80" \
                 "$IMAGE"; then
@@ -275,6 +285,7 @@ jobs:
 
               if ! docker run -d \
                 --name "$CONTAINER" \
+                --network "$NETWORK" \
                 --restart unless-stopped \
                 -p "$PORT:$PORT" \
                 -e JAVA_TOOL_OPTIONS="-Xmx256m" \
@@ -337,3 +348,4 @@ jobs:
 
             echo "Docker disk usage:"
             docker system df
+```
