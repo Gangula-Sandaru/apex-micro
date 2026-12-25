@@ -1,3 +1,4 @@
+
 # Build stage
 FROM node:20-alpine AS build
 
@@ -10,7 +11,10 @@ COPY . .
 RUN npm run build
 
 # Runtime stage
-FROM nginx:1.27-alpine
+FROM nginx:stable-alpine3.24
+
+# Update Alpine system packages
+RUN apk upgrade --no-cache
 
 ENV AUTH_SERVICE_URL=http://auth-service:8081
 ENV NOTIFICATION_SERVICE_URL=http://outbox-notification-service:8082

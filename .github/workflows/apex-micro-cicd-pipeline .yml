@@ -147,7 +147,7 @@ jobs:
         run: |
           echo "Building ${{ matrix.service }}"
 
-          docker build \
+          docker build --pull \
             -f "${{ matrix.dockerfile }}" \
             -t "apex-micro/${{ matrix.service }}:${{ github.sha }}" \
             "${{ matrix.context }}"
