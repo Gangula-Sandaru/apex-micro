@@ -1,20 +1,16 @@
-
 # Build stage
 FROM node:20-alpine AS build
 
 WORKDIR /app
 
 COPY package.json package-lock.json* ./
-RUN npm ci
+RUN npm install
 
 COPY . .
 RUN npm run build
 
 # Runtime stage
-FROM nginx:1.31-alpine3.24
-
-# Update Alpine packages with available security fixes
-RUN apk update && apk upgrade --no-cache
+FROM nginx:1.27-alpine
 
 ENV AUTH_SERVICE_URL=http://auth-service:8081
 ENV NOTIFICATION_SERVICE_URL=http://outbox-notification-service:8082

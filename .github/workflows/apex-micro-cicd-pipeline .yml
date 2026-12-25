@@ -115,8 +115,8 @@ jobs:
           # ==================================
 
           - service: frontend-service
-            dockerfile: frontend-sevice/Dockerfile
-            context: ./frontend-sevice
+            dockerfile: frontend-service/Dockerfile
+            context: ./frontend-service
             port: 80
             type: frontend
 
@@ -190,7 +190,7 @@ jobs:
         uses: aquasecurity/trivy-action@475ab18123c21804f6ef7a5d0f5c80d7f136cc78 # master
         with:
           scan-type: 'fs'
-          scan-ref: frontend-sevice
+          scan-ref: frontend-service
           scanners: 'vuln'
           format: 'table'
           exit-code: '0'
