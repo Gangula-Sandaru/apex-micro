@@ -1,4 +1,4 @@
-# ApexMicro – Cloud-Native Microservices Banking Demo
+# ApexMicro – Cloud-Native Microservices Banking Demo 
 
 ApexMicro is an educational microservices project designed to demonstrate cloud-native application development, containerization, AWS deployment, CI/CD automation, and DevSecOps practices using Spring Boot and Docker.
 
