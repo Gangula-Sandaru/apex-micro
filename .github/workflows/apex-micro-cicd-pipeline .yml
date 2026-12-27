@@ -99,12 +99,24 @@ jobs:
             port: 8083
             healthcheck: actuator
 
-          # SERVICE 4: FRONTEND
+
+          # SERVICE 4
+          - service: micro-loan-service
+            dockerfile: micro-loan-service/Dockerfile
+            port: 8084
+
+          # SERVICE 5: FRONTEND
           - service: frontend-service
             dockerfile: frontend-service/Dockerfile
             context: frontend-service
             port: 3000
             healthcheck: nginx
+
+          # SERVICE 6 - PLACEHOLDER
+          # - service: service-five
+          #   dockerfile: service-five/Dockerfile
+          #   port: 8085
+
 
     steps:
 
