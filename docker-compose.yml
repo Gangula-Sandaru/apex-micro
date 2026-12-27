@@ -100,10 +100,12 @@ services:
       AUTH_SERVICE_URL: http://auth-service:8081
       NOTIFICATION_SERVICE_URL: http://outbox-notification-service:8082
       LEDGER_SERVICE_URL: http://account-ledger-service:8083
+      LOAN_SERVICE_URL: http://micro-loan-service:8084
     depends_on:
       - auth-service
       - outbox-notification-service
       - account-ledger-service
+      - micro-loan-service
 
 volumes:
   apex_micro_pg_data:
