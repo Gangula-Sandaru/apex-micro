@@ -1,4 +1,3 @@
-
 <?xml version="1.0" encoding="UTF-8"?>
 <project xmlns="http://maven.apache.org/POM/4.0.0"
          xmlns:xsi="http://www.w3.org/2001/XMLSchema-instance"
@@ -15,7 +14,13 @@
         <module>auth-service</module>
         <module>outbox-notification-service</module>
         <module>account-ledger-service</module>
+        <module>micro-loan-service</module>
     </modules>
+
+    <properties>
+        <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+        <sonar.cpd.exclusions>**/config/**,**/*.yml,**/*.yaml</sonar.cpd.exclusions>
+    </properties>
 
     <build>
         <plugins>
