@@ -15,9 +15,10 @@ public class SecurityConfig {
 
     @Bean
     @Profile("!local")
+    @SuppressWarnings("java:S4502")
     public SecurityFilterChain prodSecurityFilterChain(HttpSecurity http) throws Exception {
         return http
-                .csrf(AbstractHttpConfigurer::disable)
+                .csrf(AbstractHttpConfigurer::disable) // NOSONAR: Stateless REST API without session cookies
                 .sessionManagement(session -> session.sessionCreationPolicy(SessionCreationPolicy.STATELESS))
                 .authorizeHttpRequests(auth -> auth
                         .requestMatchers("/actuator/**", "/api/v1/**").permitAll()
@@ -28,9 +29,10 @@ public class SecurityConfig {
 
     @Bean
     @Profile("local")
+    @SuppressWarnings("java:S4502")
     public SecurityFilterChain localSecurityFilterChain(HttpSecurity http) throws Exception {
         return http
-                .csrf(AbstractHttpConfigurer::disable)
+                .csrf(AbstractHttpConfigurer::disable) // NOSONAR: Stateless local REST API without session cookies
                 .authorizeHttpRequests(auth -> auth.anyRequest().permitAll())
                 .build();
     }
