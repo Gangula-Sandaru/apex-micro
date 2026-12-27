@@ -68,5 +68,21 @@ services:
         condition: service_healthy
     restart: unless-stopped
 
+  micro-loan-service:
+    build:
+      context: .
+      dockerfile: micro-loan-service/Dockerfile
+    container_name: apex-micro-loan-service
+    ports:
+      - "8084:8084"
+    environment:
+      SPRING_DATASOURCE_URL: jdbc:postgresql://postgres:5432/apexbank_db
+      SPRING_DATASOURCE_USERNAME: ${LOCAL_DB_USER:-apexbank}
+      SPRING_DATASOURCE_PASSWORD: ${LOCAL_DB_PASSWORD:-apexbank_local_dev}
+    depends_on:
+      postgres:
+        condition: service_healthy
+    restart: unless-stopped
+
 volumes:
   apex_micro_pg_data:
