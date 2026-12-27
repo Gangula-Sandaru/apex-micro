@@ -73,6 +73,7 @@ function App() {
     auth: { state: 'checking', detail: '' },
     notification: { state: 'checking', detail: '' },
     ledger: { state: 'checking', detail: '' },
+    loan: { state: 'checking', detail: '' },
   });
 
   // --- Auth Tab Forms ---
@@ -140,12 +141,29 @@ function App() {
   const [postingLookupLoading, setPostingLookupLoading] = useState(false);
   const [postingLookupResult, setPostingLookupResult] = useState(null);
 
+  // --- Micro Loans Tab Forms ---
+  const [loanForm, setLoanForm] = useState({
+    applicantId: '',
+    requestedAmount: '5000.00',
+    monthlyIncome: '4000.00',
+    existingMonthlyDebt: '500.00',
+    creditScore: '720',
+    termMonths: '12',
+  });
+  const [applyLoanLoading, setApplyLoanLoading] = useState(false);
+  const [applyLoanResult, setApplyLoanResult] = useState(null);
+
+  const [loanIdLookup, setLoanIdLookup] = useState('');
+  const [loanLookupLoading, setLoanLookupLoading] = useState(false);
+  const [loanLookupResult, setLoanLookupResult] = useState(null);
+
   async function checkAllHealth() {
-    const services = ['auth', 'notification', 'ledger'];
+    const services = ['auth', 'notification', 'ledger', 'loan'];
     setHealth({
       auth: { state: 'checking', detail: '' },
       notification: { state: 'checking', detail: '' },
       ledger: { state: 'checking', detail: '' },
+      loan: { state: 'checking', detail: '' },
     });
 
     await Promise.all(
@@ -430,6 +448,116 @@ function App() {
     setPostingLookupResult(result);
   }
 
+  // --- Micro Loans Handlers ---
+  async function handleApplyLoan(e) {
+    e.preventDefault();
+    if (!isAuthenticated) return;
+    setApplyLoanLoading(true);
+    setApplyLoanResult(null);
+
+    const result = await sendApiRequest({
+      serviceKey: 'loan',
+      method: 'POST',
+      path: '/api/v1/loans/apply',
+      body: {
+        applicantId: loanForm.applicantId.trim(),
+        requestedAmount: Number(loanForm.requestedAmount),
+        monthlyIncome: Number(loanForm.monthlyIncome),
+        existingMonthlyDebt: Number(loanForm.existingMonthlyDebt),
+        creditScore: Number(loanForm.creditScore),
+        termMonths: Number(loanForm.termMonths),
+      },
+      attachToken: true,
+    });
+    setApplyLoanLoading(false);
+    setApplyLoanResult(result);
+    if (result.ok && result.data?.loanId) {
+      setLoanIdLookup(result.data.loanId);
+    }
+  }
+
+  async function handleLookupLoan(e) {
+    e.preventDefault();
+    if (!isAuthenticated) return;
+    const id = loanIdLookup.trim();
+    if (!id) return;
+    setLoanLookupLoading(true);
+    const result = await sendApiRequest({
+      serviceKey: 'loan',
+      method: 'GET',
+      path: `/api/v1/loans/${encodeURIComponent(id)}`,
+      attachToken: true,
+    });
+    setLoanLookupLoading(false);
+    setLoanLookupResult(result);
+  }
+
+  function renderLoanDetailsTable(loan) {
+    const statusBadge =
+      loan.status === 'APPROVED' ? 'text-bg-success' : 'text-bg-danger';
+    const disbursementBadge =
+      loan.disbursementStatus === 'DISBURSED'
+        ? 'text-bg-success'
+        : loan.disbursementStatus === 'PENDING'
+          ? 'text-bg-warning'
+          : 'text-bg-secondary';
+    const dtiPercent =
+      loan.debtToIncomeRatio !== null && loan.debtToIncomeRatio !== undefined
+        ? `${(Number(loan.debtToIncomeRatio) * 100).toFixed(2)}% (${loan.debtToIncomeRatio})`
+        : '-';
+
+    return (
+      <div className="table-responsive mt-3">
+        <table className="table table-sm table-bordered mb-0 small">
+          <tbody>
+            <tr>
+              <th className="table-light w-25">Loan ID</th>
+              <td className="mono">{loan.loanId}</td>
+            </tr>
+            <tr>
+              <th className="table-light">Applicant ID</th>
+              <td className="mono">{loan.applicantId}</td>
+            </tr>
+            <tr>
+              <th className="table-light">Requested Amount</th>
+              <td className="fw-semibold">{loan.requestedAmount}</td>
+            </tr>
+            <tr>
+              <th className="table-light">Credit Score</th>
+              <td>{loan.creditScore}</td>
+            </tr>
+            <tr>
+              <th className="table-light">DTI Ratio</th>
+              <td className="mono">{dtiPercent}</td>
+            </tr>
+            <tr>
+              <th className="table-light">Decision Status</th>
+              <td>
+                <span className={`badge ${statusBadge}`}>{loan.status}</span>
+              </td>
+            </tr>
+            <tr>
+              <th className="table-light">Disbursement</th>
+              <td>
+                <span className={`badge ${disbursementBadge}`}>
+                  {loan.disbursementStatus}
+                </span>
+              </td>
+            </tr>
+            <tr>
+              <th className="table-light">Decision Reason</th>
+              <td>{loan.decisionReason || '-'}</td>
+            </tr>
+            <tr>
+              <th className="table-light">Evaluated At</th>
+              <td>{formatDate(loan.evaluatedAt)}</td>
+            </tr>
+          </tbody>
+        </table>
+      </div>
+    );
+  }
+
   // Normalize notification lookup response into a table array
   const notificationRows =
     notifLookupResult?.ok && notifLookupResult.data
@@ -486,6 +614,7 @@ function App() {
                 { key: 'auth', label: 'Auth (8081)' },
                 { key: 'notification', label: 'Notifications (8082)' },
                 { key: 'ledger', label: 'Ledger (8083)' },
+                { key: 'loan', label: 'Micro Loans (8084)' },
               ].map((svc) => {
                 const info = health[svc.key];
                 const dotClass =
@@ -594,12 +723,39 @@ function App() {
               )}
             </button>
           </li>
+          <li className="nav-item">
+            <button
+              type="button"
+              className={`nav-link d-inline-flex align-items-center gap-2 ${
+                !isAuthenticated
+                  ? 'locked-tab'
+                  : activeTab === 'loans'
+                    ? 'active'
+                    : 'bg-white border'
+              }`}
+              onClick={() => selectTab('loans')}
+              disabled={!isAuthenticated}
+              title={
+                isAuthenticated
+                  ? 'Open Micro Loans service'
+                  : 'Sign in first to unlock Micro Loans'
+              }
+            >
+              <span>4. Micro Loans</span>
+              {!isAuthenticated && (
+                <span className="badge text-bg-secondary" aria-hidden="true">
+                  Locked
+                </span>
+              )}
+            </button>
+          </li>
         </ul>
 
         {!isAuthenticated && (
           <div className="alert alert-warning py-2 px-3 small mb-4">
             <strong>Services locked:</strong> Please sign in on the Auth tab to unlock{' '}
-            <strong>Notifications</strong> and <strong>Accounts &amp; Ledger</strong>.
+            <strong>Notifications</strong>, <strong>Accounts &amp; Ledger</strong>, and{' '}
+            <strong>Micro Loans</strong>.
           </div>
         )}
 
@@ -652,7 +808,7 @@ function App() {
                   </form>
                   <StatusAlert
                     result={loginResult}
-                    successText="Signed in successfully. Notifications and Accounts & Ledger are now unlocked."
+                    successText="Signed in successfully. Notifications, Accounts & Ledger, and Micro Loans are now unlocked."
                   />
                 </div>
               </div>
@@ -1568,6 +1724,202 @@ function App() {
                   <div className="small text-secondary mt-3">
                     Note: No &ldquo;list all postings/transactions&rdquo; endpoint exists in
                     the backend.
+                  </div>
+                </div>
+              </div>
+            </div>
+          </div>
+        )}
+
+        {/* ================= MICRO LOANS TAB ================= */}
+        {activeTab === 'loans' && isAuthenticated && (
+          <div className="row g-4">
+            {/* Apply for Micro Loan */}
+            <div className="col-lg-6">
+              <div className="card shadow-sm h-100">
+                <div className="card-header bg-white fw-semibold">
+                  Apply for Micro Loan
+                </div>
+                <div className="card-body">
+                  <p className="small text-secondary mb-3">
+                    Instant evaluation policy: credit score &ge; <strong>650</strong> and
+                    debt-to-income (DTI) ratio &le; <strong>40%</strong>. Approved loans are
+                    marked as instantly disbursed.
+                  </p>
+                  <form onSubmit={handleApplyLoan} className="row g-3">
+                    <div className="col-12">
+                      <label htmlFor="loan-applicant" className="form-label small mb-1">
+                        Applicant ID *
+                      </label>
+                      <input
+                        id="loan-applicant"
+                        type="text"
+                        className="form-control form-control-sm"
+                        placeholder="e.g. cust-1001"
+                        value={loanForm.applicantId}
+                        onChange={(e) =>
+                          setLoanForm({ ...loanForm, applicantId: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label htmlFor="loan-amount" className="form-label small mb-1">
+                        Requested Amount * (100 – 500,000)
+                      </label>
+                      <input
+                        id="loan-amount"
+                        type="number"
+                        step="0.01"
+                        min="100"
+                        max="500000"
+                        className="form-control form-control-sm"
+                        value={loanForm.requestedAmount}
+                        onChange={(e) =>
+                          setLoanForm({ ...loanForm, requestedAmount: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label htmlFor="loan-term" className="form-label small mb-1">
+                        Term (Months) * (3 – 60)
+                      </label>
+                      <input
+                        id="loan-term"
+                        type="number"
+                        step="1"
+                        min="3"
+                        max="60"
+                        className="form-control form-control-sm"
+                        value={loanForm.termMonths}
+                        onChange={(e) =>
+                          setLoanForm({ ...loanForm, termMonths: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label htmlFor="loan-income" className="form-label small mb-1">
+                        Monthly Income *
+                      </label>
+                      <input
+                        id="loan-income"
+                        type="number"
+                        step="0.01"
+                        min="1"
+                        className="form-control form-control-sm"
+                        value={loanForm.monthlyIncome}
+                        onChange={(e) =>
+                          setLoanForm({ ...loanForm, monthlyIncome: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label htmlFor="loan-debt" className="form-label small mb-1">
+                        Existing Monthly Debt *
+                      </label>
+                      <input
+                        id="loan-debt"
+                        type="number"
+                        step="0.01"
+                        min="0"
+                        className="form-control form-control-sm"
+                        value={loanForm.existingMonthlyDebt}
+                        onChange={(e) =>
+                          setLoanForm({
+                            ...loanForm,
+                            existingMonthlyDebt: e.target.value,
+                          })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-sm-6">
+                      <label htmlFor="loan-score" className="form-label small mb-1">
+                        Credit Score * (300 – 850)
+                      </label>
+                      <input
+                        id="loan-score"
+                        type="number"
+                        step="1"
+                        min="300"
+                        max="850"
+                        className="form-control form-control-sm"
+                        value={loanForm.creditScore}
+                        onChange={(e) =>
+                          setLoanForm({ ...loanForm, creditScore: e.target.value })
+                        }
+                        required
+                      />
+                    </div>
+                    <div className="col-12">
+                      <button
+                        type="submit"
+                        className="btn btn-primary btn-sm"
+                        disabled={applyLoanLoading}
+                      >
+                        {applyLoanLoading ? 'Evaluating...' : 'Submit Loan Application'}
+                      </button>
+                    </div>
+                  </form>
+
+                  <StatusAlert
+                    result={applyLoanResult}
+                    successText="Loan application evaluated and saved."
+                  />
+
+                  {applyLoanResult?.ok &&
+                    applyLoanResult.data &&
+                    renderLoanDetailsTable(applyLoanResult.data)}
+                </div>
+              </div>
+            </div>
+
+            {/* Check Loan Status */}
+            <div className="col-lg-6">
+              <div className="card shadow-sm h-100">
+                <div className="card-header bg-white fw-semibold">Check Loan Status</div>
+                <div className="card-body">
+                  <form onSubmit={handleLookupLoan} className="row g-2 align-items-end">
+                    <div className="col">
+                      <label htmlFor="lookup-loan-id" className="form-label small mb-1">
+                        Loan ID (UUID) *
+                      </label>
+                      <input
+                        id="lookup-loan-id"
+                        type="text"
+                        className="form-control form-control-sm mono"
+                        placeholder="e.g. 550e8400-e29b-41d4-a716-446655440000"
+                        value={loanIdLookup}
+                        onChange={(e) => setLoanIdLookup(e.target.value)}
+                        required
+                      />
+                    </div>
+                    <div className="col-auto">
+                      <button
+                        type="submit"
+                        className="btn btn-outline-primary btn-sm"
+                        disabled={loanLookupLoading}
+                      >
+                        {loanLookupLoading ? 'Loading...' : 'Get Status'}
+                      </button>
+                    </div>
+                  </form>
+
+                  <StatusAlert
+                    result={loanLookupResult}
+                    successText="Loan application loaded."
+                  />
+
+                  {loanLookupResult?.ok &&
+                    loanLookupResult.data &&
+                    renderLoanDetailsTable(loanLookupResult.data)}
+
+                  <div className="small text-secondary mt-3">
+                    Note: No &ldquo;list all loan applications&rdquo; endpoint exists in the
+                    backend.
                   </div>
                 </div>
               </div>
