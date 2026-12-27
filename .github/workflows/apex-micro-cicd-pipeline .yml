@@ -94,10 +94,10 @@ jobs:
             dockerfile: account-ledger-service/Dockerfile
             port: 8083
 
-          # SERVICE 4 - PLACEHOLDER
-          # - service: service-four
-          #   dockerfile: service-four/Dockerfile
-          #   port: 8084
+          # SERVICE 4
+          - service: micro-loan-service
+            dockerfile: micro-loan-service/Dockerfile
+            port: 8084
 
           # SERVICE 5 - PLACEHOLDER
           # - service: service-five

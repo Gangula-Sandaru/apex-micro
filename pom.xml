@@ -14,7 +14,13 @@
         <module>auth-service</module>
         <module>outbox-notification-service</module>
         <module>account-ledger-service</module>
+        <module>micro-loan-service</module>
     </modules>
+
+    <properties>
+        <sonar.coverage.jacoco.xmlReportPaths>${project.build.directory}/site/jacoco/jacoco.xml</sonar.coverage.jacoco.xmlReportPaths>
+        <sonar.cpd.exclusions>**/config/**,**/*.yml,**/*.yaml</sonar.cpd.exclusions>
+    </properties>
 
     <build>
         <plugins>
