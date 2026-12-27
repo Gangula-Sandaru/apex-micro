@@ -261,6 +261,50 @@ export const SERVICES = {
       },
     ],
   },
+  loan: {
+    key: 'loan',
+    name: 'Micro Loan Service',
+    port: 8084,
+    basePath: '/loan-api',
+    note: 'No "list all loans" endpoint exists yet. SecurityConfig currently permits /api/v1/** without JWT validation.',
+    endpoints: [
+      {
+        label: 'Apply for Loan',
+        method: 'POST',
+        path: '/api/v1/loans/apply',
+        authRequired: true,
+        description: 'Submit a micro-loan application for instant credit score & DTI evaluation.',
+        body: JSON.stringify(
+          {
+            applicantId: 'cust-1001',
+            requestedAmount: 5000.0,
+            monthlyIncome: 4000.0,
+            existingMonthlyDebt: 500.0,
+            creditScore: 720,
+            termMonths: 12,
+          },
+          null,
+          2
+        ),
+      },
+      {
+        label: 'Get Loan Status',
+        method: 'GET',
+        path: '/api/v1/loans/{loanId}',
+        authRequired: true,
+        description: 'Retrieve a micro-loan application decision and disbursement status by UUID.',
+        body: '',
+      },
+      {
+        label: 'Health Check',
+        method: 'GET',
+        path: '/actuator/health',
+        authRequired: false,
+        description: 'Spring Boot Actuator health endpoint.',
+        body: '',
+      },
+    ],
+  },
 };
 
 function normalizeAxiosError(error, durationMs, requestUrl, method) {

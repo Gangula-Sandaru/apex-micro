@@ -7,6 +7,7 @@ export default defineConfig(({ mode }) => {
   const authTarget = env.VITE_AUTH_TARGET || 'http://localhost:8081';
   const notificationTarget = env.VITE_NOTIFICATION_TARGET || 'http://localhost:8082';
   const ledgerTarget = env.VITE_LEDGER_TARGET || 'http://localhost:8083';
+  const loanTarget = env.VITE_LOAN_TARGET || 'http://localhost:8084';
 
   return {
     plugins: [react()],
@@ -27,6 +28,11 @@ export default defineConfig(({ mode }) => {
           target: ledgerTarget,
           changeOrigin: true,
           rewrite: (path) => path.replace(/^\/ledger-api/, ''),
+        },
+        '/loan-api': {
+          target: loanTarget,
+          changeOrigin: true,
+          rewrite: (path) => path.replace(/^\/loan-api/, ''),
         },
       },
     },
