@@ -103,7 +103,9 @@ jobs:
           # SERVICE 4
           - service: micro-loan-service
             dockerfile: micro-loan-service/Dockerfile
+            context: .
             port: 8084
+            healthcheck: actuator
 
           # SERVICE 5: FRONTEND
           - service: frontend-service
